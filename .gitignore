@@ -1,0 +1,5 @@
+﻿*.exe
+*.log
+__pycache__/
+dist/
+.DS_Store
