@@ -476,4 +476,31 @@ func TestConditionalHiddenPassivesPoE2Tree10(t *testing.T) {
 		t.Fatalf("Expected Path Seeker secondary start to reach sorcEntry in 1 pt (vs %d without jump), got %d", rNoJump.TotalPoints, rWithJump.TotalPoints)
 	}
 	t.Logf("Path Seeker / Split Personality secondary start verified: %d pt vs %d pts without jump!", rWithJump.TotalPoints, rNoJump.TotalPoints)
+
+	// 7. Verify Bow Cluster S21 (#36634) 0-extra-point swap between #60764 (羽毛箭羽) & #11526 (狙擊手)
+	// and post-tighten multi-hop harvest across all variations on Monk (classId=9):
+	bowPref := []string{"32664", "47994", "60764", "11526", "58817"}
+	for v := 0; v < 4; v++ {
+		rBow, err := g.Solve(context.Background(), SolveRequest{
+			ClassID:          9,
+			Mode:             "max_jewels",
+			MaxExtraPerJewel: 6,
+			Variation:        v,
+			Preferred:        bowPref,
+		}, nil)
+		if err != nil {
+			t.Fatalf("Solve Monk bow S21 (var=%d) failed: %v", v, err)
+		}
+		allocSet := make(map[string]bool, len(rBow.Allocated))
+		for _, a := range rBow.Allocated {
+			allocSet[a] = true
+		}
+		if !allocSet["36634"] {
+			t.Fatalf("Expected S21 (#36634) at bow bottom-right to be allocated in max_jewels (var=%d, pts=%d, jewels=%d)", v, rBow.TotalPoints, rBow.TotalJewels)
+		}
+		if allocSet["328"] && allocSet["38993"] {
+			t.Fatalf("Expected 0-extra-point swap in bow cluster (routing via #36634 instead of keeping both #328 and #38993 redundant smalls), var=%d", v)
+		}
+		t.Logf("Monk Bow S21 (var=%d) verified: pts=%d jewels=%d (S21 #36634 allocated at 0 extra points!)", v, rBow.TotalPoints, rBow.TotalJewels)
+	}
 }

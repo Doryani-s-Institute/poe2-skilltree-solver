@@ -2438,7 +2438,13 @@
     if (terms.length === 0) return finalize(baseRoot, true);
 
     const nodeCost = (nid) => (customCosts && customCosts.has(nid) ? customCosts.get(nid) : 1000000);
-    const seeds = ["__ROOT__", ...terms.slice(0, 14)];
+    let termSeeds = terms;
+    if (terms.length > 28) {
+      termSeeds = [];
+      const step = (terms.length - 1) / 27;
+      for (let i = 0; i < 28; i++) termSeeds.push(terms[Math.round(i * step)]);
+    }
+    const seeds = ["__ROOT__", ...Array.from(new Set(termSeeds))];
     let bestTree = null;
     let bestScore = Infinity;
 
@@ -2634,6 +2640,8 @@
       if (n && n.kind === "jewel" && allowMaxJ(nid)) allSockets.push(nid);
     }
     allSockets.sort();
+    const jewelTieCosts = new Map();
+    for (const sid of allSockets) jewelTieCosts.set(sid, 996000);
 
     const jewelDist = new Map();
     const bq = [];
@@ -2731,9 +2739,9 @@
       for (const a of initRes.allocated) if (!remSet.has(a)) connTree.add(a);
       let curTotalPts = initRes.allocated.length;
 
-      for (let iter = 0; iter < 24; iter++) {
+      for (let iter = 0; iter < 36; iter++) {
         const remBudget = pointCap - curTotalPts;
-        if (remBudget <= 0) break;
+        if (remBudget < 0) break;
         const candidates = [];
         const { dMap: dT, pMap: pT } = multiBFS(connTree, harvestHop * 2);
 
@@ -2818,7 +2826,7 @@
               prevU = cur;
               cur = nxt;
             }
-            if (!valid || internal.size < 2) continue;
+            if (!valid || internal.size < 1) continue;
             const remTree = new Set(Array.from(connTree).filter((k) => !internal.has(k)));
             const compA = new Set([u]);
             const cq = [u];
@@ -2881,10 +2889,14 @@
         curTotalPts = connPts + remSet.size;
       }
 
+      const keptBaseSockets = new Set();
       const extraSockets = new Set();
       for (const k of connTree) {
         const n = state.tree.nodes[k];
-        if (n && n.kind === "jewel" && !n.refOnly && !anchorSet.has(k) && !baseJewelsSet.has(k)) extraSockets.add(k);
+        if (n && n.kind === "jewel" && !n.refOnly && !anchorSet.has(k)) {
+          if (baseJewelsSet.has(k)) keptBaseSockets.add(k);
+          else extraSockets.add(k);
+        }
       }
       const solveForExtras = (extras) =>
         solveCoreInBrowser(
@@ -2893,11 +2905,11 @@
             allowOracle: req.allowOracle,
             extraStartNodes: req.extraStartNodes,
             keepAllocated: false,
-            preferred: Array.from(new Set([...anchors, ...extras])),
+            preferred: Array.from(new Set([...anchors, ...keptBaseSockets, ...extras])),
             remoteEligible: req.remoteEligible,
             requiredSockets: req.requiredSockets,
           },
-          null
+          jewelTieCosts
         );
 
       const peelSubtree = (srcSet, keepSet) => {
@@ -2971,10 +2983,104 @@
           (tightRes.totalJewels > baseJewelsSet.size &&
             tightRes.totalPoints - baseRes.totalPoints > (tightRes.totalJewels - baseJewelsSet.size) * maxExtra))
       ) {
-        const tConn = new Set([sNode]);
+        const tConn = new Set(rootSet);
         const tRem = new Set(tightRes.remoteAllocated || []);
         for (const a of tightRes.allocated) if (!tRem.has(a)) tConn.add(a);
         if (pruneFast(tConn)) tightRes = solveForExtras(extraSockets);
+      }
+
+      // Post-tighten multi-hop harvest & at-cap expensive-for-cheap socket upgrade (up to 6 rounds)
+      for (let polish = 0; polish < 6; polish++) {
+        const tSet = new Set(rootSet);
+        const tRem = new Set(tightRes.remoteAllocated || []);
+        for (const a of tightRes.allocated) if (!tRem.has(a)) tSet.add(a);
+        const curJwls = tightRes.totalJewels;
+        const remB = pointCap - tightRes.totalPoints;
+        const { dMap: dPost } = multiBFS(tSet, harvestHop);
+
+        let bestAdd = "", bestH = 999;
+        for (const sid of allSockets) {
+          if (tSet.has(sid) || !dPost.has(sid)) continue;
+          const h = dPost.get(sid);
+          if (h >= 1 && h <= harvestHop && h <= remB) {
+            const newAddedJwls = curJwls + 1 - baseJewelsSet.size;
+            const newAddedPts = tightRes.totalPoints + h - baseRes.totalPoints;
+            if ((newAddedJwls <= 0 || newAddedPts <= newAddedJwls * maxExtra) && h < bestH) {
+              bestH = h;
+              bestAdd = sid;
+            }
+          }
+        }
+        if (bestAdd) {
+          extraSockets.add(bestAdd);
+          const trNext = solveForExtras(extraSockets);
+          if (
+            trNext.totalPoints <= pointCap &&
+            trNext.totalJewels > curJwls &&
+            (trNext.totalJewels <= baseJewelsSet.size ||
+              trNext.totalPoints - baseRes.totalPoints <= (trNext.totalJewels - baseJewelsSet.size) * maxExtra)
+          ) {
+            tightRes = trNext;
+            continue;
+          }
+          extraSockets.delete(bestAdd);
+        }
+
+        if (extraSockets.size > 0) {
+          const cheapSocks = allSockets
+            .filter((sid) => !tSet.has(sid) && dPost.has(sid) && dPost.get(sid) >= 1 && dPost.get(sid) <= 3)
+            .sort((a, b) => dPost.get(a) - dPost.get(b) || a.localeCompare(b));
+          if (cheapSocks.length > 0) {
+            const curPeel = peelSubtree(tSet, buildKeep(extraSockets, ""));
+            let worstS = "", bestSaved = 0;
+            for (const s of extraSockets) {
+              const sub = peelSubtree(curPeel, buildKeep(extraSockets, s));
+              const sv = curPeel.size - sub.size;
+              if (sv > bestSaved || (sv === bestSaved && s > worstS)) {
+                bestSaved = sv;
+                worstS = s;
+              }
+            }
+            if (worstS && bestSaved >= 3) {
+              let swapped = false;
+              if (cheapSocks.length >= 2 && dPost.get(cheapSocks[0]) + dPost.get(cheapSocks[1]) <= bestSaved + remB) {
+                const [s1, s2] = [cheapSocks[0], cheapSocks[1]];
+                extraSockets.delete(worstS);
+                extraSockets.add(s1);
+                extraSockets.add(s2);
+                const trSwap = solveForExtras(extraSockets);
+                if (
+                  trSwap.totalPoints <= pointCap &&
+                  trSwap.totalJewels > curJwls &&
+                  (trSwap.totalJewels <= baseJewelsSet.size ||
+                    trSwap.totalPoints - baseRes.totalPoints <= (trSwap.totalJewels - baseJewelsSet.size) * maxExtra)
+                ) {
+                  tightRes = trSwap;
+                  swapped = true;
+                } else {
+                  extraSockets.delete(s1);
+                  extraSockets.delete(s2);
+                  extraSockets.add(worstS);
+                }
+              }
+              if (!swapped && dPost.get(cheapSocks[0]) <= bestSaved - 2) {
+                const s1 = cheapSocks[0];
+                extraSockets.delete(worstS);
+                extraSockets.add(s1);
+                const trSwap = solveForExtras(extraSockets);
+                if (trSwap.totalPoints <= tightRes.totalPoints - 2 && trSwap.totalJewels >= curJwls) {
+                  tightRes = trSwap;
+                  swapped = true;
+                } else {
+                  extraSockets.delete(s1);
+                  extraSockets.add(worstS);
+                }
+              }
+              if (swapped) continue;
+            }
+          }
+        }
+        break;
       }
       return tightRes;
     };
@@ -4919,7 +5025,7 @@
           const cmStat = cmStatsBySocket.get(nid);
           const isCmSock = cmMode && !!cmStat;
           const isGained = !opts.isExport && state.gainedJewelHighlightSet.has(nid);
-          if (state.flags.showSockets || activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained || isHover) {
+          if (isAlloc || state.flags.showSockets || activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained || isHover) {
             const col = activeJ
               ? activeJ.color
               : isLegSock
@@ -4934,11 +5040,13 @@
               ? "#4ade80"
               : isAtdSock && atdStat.allocTotal > 0
               ? GOLD
+              : isAlloc
+              ? ALLOC_GOLD
               : CYAN;
             targetCtx.beginPath();
             targetCtx.arc(base.x, base.y, r * (isGained ? 1.24 : 1.14), 0, Math.PI * 2);
-            targetCtx.strokeStyle = activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained ? col : hexAlpha(CYAN, 0.78);
-            targetCtx.lineWidth = Math.max(9, (activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained ? 1.7 : 1.08) / cam.zoom);
+            targetCtx.strokeStyle = activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained || isAlloc ? col : hexAlpha(CYAN, 0.78);
+            targetCtx.lineWidth = Math.max(9, (activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained || isAlloc ? 1.7 : 1.08) / cam.zoom);
             targetCtx.stroke();
             if (activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained) {
               targetCtx.beginPath();
@@ -4946,7 +5054,7 @@
               targetCtx.fillStyle = col;
               targetCtx.fill();
             }
-            if (nv.code && (activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained || isHover || state.flags.showSockets || cam.zoom >= 0.048)) {
+            if (nv.code && (isAlloc || activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained || isHover || state.flags.showSockets || cam.zoom >= 0.048)) {
               const ksCnt = base.legionKeystones ? base.legionKeystones.length : 0;
               let tagTxt = nv.code;
               if (isLegSock && ksCnt > 1) tagTxt = `${nv.code} ×${ksCnt}`;
@@ -4978,6 +5086,8 @@
                 : isGained
                 ? "#86efac"
                 : isAtdSock && atdStat.allocTotal > 0
+                ? GOLD
+                : isAlloc
                 ? GOLD
                 : "#a5f3fc";
               drawWorldTag(targetCtx, base.x, base.y - r * 1.55, tagTxt, tagCol, cam.zoom);

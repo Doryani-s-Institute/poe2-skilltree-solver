@@ -930,12 +930,19 @@ html, body {
   color: var(--text-muted);
   z-index: 40;
 }
-.status-left,
-.status-right {
+.status-left {
   display: flex;
   align-items: center;
   gap: 12px;
   min-width: 0;
+  flex: 1;
+}
+.status-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .status-toast {
   color: var(--gold);
@@ -947,6 +954,8 @@ html, body {
   font-size: 11.5px;
   color: var(--text-muted);
   letter-spacing: 0.2px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Dropdowns & Popovers */

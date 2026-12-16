@@ -492,9 +492,11 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 		}
 	}
 	sort.Strings(allSockets)
+	jewelTieCosts := make(map[string]int64, len(allSockets))
 	for _, sid := range allSockets {
 		jewelDist[sid] = 0
 		bfsQ = append(bfsQ, sid)
+		jewelTieCosts[sid] = PointUnit - 4_000
 	}
 	for head := 0; head < len(bfsQ); head++ {
 		u := bfsQ[head]
@@ -694,12 +696,12 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 		}
 		curTotalPts := len(initRes.Allocated)
 
-		for iter := 0; iter < 24; iter++ {
+		for iter := 0; iter < 36; iter++ {
 			if err := ctx.Err(); err != nil {
 				return nil, ErrCanceled
 			}
 			remBudget := pointCap - curTotalPts
-			if remBudget <= 0 {
+			if remBudget < 0 {
 				break
 			}
 
@@ -877,7 +879,7 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 						visSegEdge[[2]string{ea, eb}] = true
 						prevU, cur = cur, nxt
 					}
-					if !validChain || len(internal) < 2 {
+					if !validChain || len(internal) < 1 {
 						continue
 					}
 
@@ -1014,21 +1016,33 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 			curTotalPts = connPts + len(remSet)
 		}
 
-		// Collect discovered extra Jewel Sockets and run Exact Uniform Steiner Re-Tightening!
+		// Collect discovered Jewel Sockets (explicitly keeping any baseline sockets present in connTree!)
+		// and run Exact Steiner Re-Tightening with zero-point Jewel Socket tie-breaking (jewelTieCosts).
+		keptBaseSockets := make(map[string]bool)
 		extraSockets := make(map[string]bool)
 		for k := range connTree {
-			if n := g.Nodes[k]; n != nil && n.Kind == "jewel" && !n.RefOnly && !anchorSet[k] && !baseJewelsSet[k] {
-				extraSockets[k] = true
+			if n := g.Nodes[k]; n != nil && n.Kind == "jewel" && !n.RefOnly && !anchorSet[k] {
+				if baseJewelsSet[k] {
+					keptBaseSockets[k] = true
+				} else {
+					extraSockets[k] = true
+				}
 			}
 		}
 
 		solveForExtras := func(extras map[string]bool) (*SolveResult, error) {
-			tightPref := make([]string, 0, len(anchors)+len(baseJewelsSet)+len(extras))
+			tightPref := make([]string, 0, len(anchors)+len(keptBaseSockets)+len(extras))
 			seen := make(map[string]bool)
 			for _, a := range anchors {
 				if !seen[a] {
 					seen[a] = true
 					tightPref = append(tightPref, a)
+				}
+			}
+			for b := range keptBaseSockets {
+				if !seen[b] {
+					seen[b] = true
+					tightPref = append(tightPref, b)
 				}
 			}
 			for s := range extras {
@@ -1046,7 +1060,7 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 				Preferred:       tightPref,
 				RemoteEligible:  req.RemoteEligible,
 				RequiredSockets: req.RequiredSockets,
-			}, nil, nil)
+			}, jewelTieCosts, nil)
 		}
 
 		// Fast O(|T|) BFS-spanning-tree leaf peeler to measure socket marginal savings in microseconds!
@@ -1189,9 +1203,14 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 			}
 		}
 
-		// Finally, check if re-tightening exposed any adjacent 1-point Jewel Socket within pointCap!
-		if tightRes.TotalPoints < pointCap {
-			tSet := map[string]bool{startNode: true}
+		// Post-tighten multi-hop harvest & at-cap expensive-for-cheap socket upgrade (up to 6 rounds):
+		// Reclaims passive points freed when Steiner re-tightening removes cycles, and upgrades expensive
+		// detour sockets into cheaper local sockets (or 1-for-2 socket gains) when hitting pointCap!
+		for polish := 0; polish < 6; polish++ {
+			tSet := make(map[string]bool, len(roots)+len(tightRes.Allocated))
+			for r := range roots {
+				tSet[r] = true
+			}
 			tRem := make(map[string]bool, len(tightRes.RemoteAllocated))
 			for _, r := range tightRes.RemoteAllocated {
 				tRem[r] = true
@@ -1201,24 +1220,106 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 					tSet[a] = true
 				}
 			}
-			addedOne := false
+			curJwls := g.countJewelSockets(tightRes.Allocated)
+			remB := pointCap - tightRes.TotalPoints
+			dPost, _ := multiBFS(tSet, harvestHop)
+
+			bestAdd := ""
+			bestH := 999
 			for _, sid := range allSockets {
-				if tSet[sid] || tightRes.TotalPoints >= pointCap {
+				if tSet[sid] {
 					continue
 				}
-				for _, nb := range g.Adj[sid] {
-					if tSet[nb] {
-						tSet[sid] = true
-						tightRes.Allocated = append(tightRes.Allocated, sid)
-						tightRes.TotalPoints++
-						addedOne = true
-						break
+				if h, ok := dPost[sid]; ok && h >= 1 && h <= harvestHop && h <= remB {
+					newAddedJwls := (curJwls + 1) - len(baseJewelsSet)
+					newAddedPts := (tightRes.TotalPoints + h) - baseRes.TotalPoints
+					if (newAddedJwls <= 0 || newAddedPts <= newAddedJwls*maxExtra) && h < bestH {
+						bestH = h
+						bestAdd = sid
 					}
 				}
 			}
-			if addedOne {
-				sort.Strings(tightRes.Allocated)
+			if bestAdd != "" {
+				extraSockets[bestAdd] = true
+				if trNext, errN := solveForExtras(extraSockets); errN == nil {
+					nj := g.countJewelSockets(trNext.Allocated)
+					if trNext.TotalPoints <= pointCap && nj > curJwls && (nj <= len(baseJewelsSet) || trNext.TotalPoints-baseRes.TotalPoints <= (nj-len(baseJewelsSet))*maxExtra) {
+						tightRes = trNext
+						continue
+					}
+				}
+				delete(extraSockets, bestAdd)
 			}
+
+			if len(extraSockets) > 0 {
+				var cheapSocks []string
+				for _, sid := range allSockets {
+					if !tSet[sid] {
+						if h, ok := dPost[sid]; ok && h >= 1 && h <= 3 {
+							cheapSocks = append(cheapSocks, sid)
+						}
+					}
+				}
+				if len(cheapSocks) > 0 {
+					sort.Slice(cheapSocks, func(i, j int) bool {
+						if dPost[cheapSocks[i]] != dPost[cheapSocks[j]] {
+							return dPost[cheapSocks[i]] < dPost[cheapSocks[j]]
+						}
+						return cheapSocks[i] < cheapSocks[j]
+					})
+					curPeel := peelSubtree(tSet, buildKeepSet(extraSockets, ""))
+					worstS := ""
+					bestSaved := 0
+					for s := range extraSockets {
+						sub := peelSubtree(curPeel, buildKeepSet(extraSockets, s))
+						if sv := len(curPeel) - len(sub); sv > bestSaved || (sv == bestSaved && s > worstS) {
+							bestSaved = sv
+							worstS = s
+						}
+					}
+					if worstS != "" && bestSaved >= 3 {
+						swapped := false
+						if len(cheapSocks) >= 2 && dPost[cheapSocks[0]]+dPost[cheapSocks[1]] <= bestSaved+remB {
+							s1, s2 := cheapSocks[0], cheapSocks[1]
+							delete(extraSockets, worstS)
+							extraSockets[s1] = true
+							extraSockets[s2] = true
+							if trSwap, errS := solveForExtras(extraSockets); errS == nil {
+								nj := g.countJewelSockets(trSwap.Allocated)
+								if trSwap.TotalPoints <= pointCap && nj > curJwls && (nj <= len(baseJewelsSet) || trSwap.TotalPoints-baseRes.TotalPoints <= (nj-len(baseJewelsSet))*maxExtra) {
+									tightRes = trSwap
+									swapped = true
+								}
+							}
+							if !swapped {
+								delete(extraSockets, s1)
+								delete(extraSockets, s2)
+								extraSockets[worstS] = true
+							}
+						}
+						if !swapped && dPost[cheapSocks[0]] <= bestSaved-2 {
+							s1 := cheapSocks[0]
+							delete(extraSockets, worstS)
+							extraSockets[s1] = true
+							if trSwap, errS := solveForExtras(extraSockets); errS == nil {
+								nj := g.countJewelSockets(trSwap.Allocated)
+								if trSwap.TotalPoints <= tightRes.TotalPoints-2 && nj >= curJwls {
+									tightRes = trSwap
+									swapped = true
+								}
+							}
+							if !swapped {
+								delete(extraSockets, s1)
+								extraSockets[worstS] = true
+							}
+						}
+						if swapped {
+							continue
+						}
+					}
+				}
+			}
+			break
 		}
 
 		return tightRes, nil

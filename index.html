@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PoE2 1.0 角色天赋最优路线求解器 v9</title>
+  <title>PoE2 1.0 角色天赋最优路线求解器 v10</title>
   <link rel="icon" href="data:,">
   <style>
 :root,
@@ -938,12 +938,19 @@ html, body {
   color: var(--text-muted);
   z-index: 40;
 }
-.status-left,
-.status-right {
+.status-left {
   display: flex;
   align-items: center;
   gap: 12px;
   min-width: 0;
+  flex: 1;
+}
+.status-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .status-toast {
   color: var(--gold);
@@ -955,6 +962,8 @@ html, body {
   font-size: 11.5px;
   color: var(--text-muted);
   letter-spacing: 0.2px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Dropdowns & Popovers */
@@ -3581,7 +3590,7 @@ html, body {
         <div class="settings-group">
           <div class="settings-group-title" id="lblSetAbout">关于与 1.0 数据校验</div>
           <div class="about-box">
-            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v9.0.0</span></div>
+            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v10.0.0</span></div>
             <div class="muted-small" id="lblAboutDesc">基于流放之路2 1.0.0（瓦爾克拉斯征服者 / Conquerors of Wraeclast）正式版最新角色天赋数据构建：主树 4,476 节点、连通珠宝孔 60 个（S01–S60）、基石天赋 38 个、宏偉巨劍（#58815⇄#37084）游戏原生跳点与全图跳点机制（虛實交織 805 中圈、道路探求者 / 人格分裂跨职业第二起点、從無到有、受控的蛻變 8 环）完整支持、条件与隐藏天赋全量收录、可涂油核心天赋 960 个、已开放升华岛 27 座；范围珠宝半径已按 1.0 补丁全局 -30% 与 PoB2 世界坐标 ×1.2 精确校准。</div>
             <div class="about-actions">
               <button type="button" id="btnSettingsOpenDir" class="ctrl-btn small">打开本地数据目录</button>
@@ -6043,7 +6052,13 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     if (terms.length === 0) return finalize(baseRoot, true);
 
     const nodeCost = (nid) => (customCosts && customCosts.has(nid) ? customCosts.get(nid) : 1000000);
-    const seeds = ["__ROOT__", ...terms.slice(0, 14)];
+    let termSeeds = terms;
+    if (terms.length > 28) {
+      termSeeds = [];
+      const step = (terms.length - 1) / 27;
+      for (let i = 0; i < 28; i++) termSeeds.push(terms[Math.round(i * step)]);
+    }
+    const seeds = ["__ROOT__", ...Array.from(new Set(termSeeds))];
     let bestTree = null;
     let bestScore = Infinity;
 
@@ -6239,6 +6254,8 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       if (n && n.kind === "jewel" && allowMaxJ(nid)) allSockets.push(nid);
     }
     allSockets.sort();
+    const jewelTieCosts = new Map();
+    for (const sid of allSockets) jewelTieCosts.set(sid, 996000);
 
     const jewelDist = new Map();
     const bq = [];
@@ -6336,9 +6353,9 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       for (const a of initRes.allocated) if (!remSet.has(a)) connTree.add(a);
       let curTotalPts = initRes.allocated.length;
 
-      for (let iter = 0; iter < 24; iter++) {
+      for (let iter = 0; iter < 36; iter++) {
         const remBudget = pointCap - curTotalPts;
-        if (remBudget <= 0) break;
+        if (remBudget < 0) break;
         const candidates = [];
         const { dMap: dT, pMap: pT } = multiBFS(connTree, harvestHop * 2);
 
@@ -6423,7 +6440,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
               prevU = cur;
               cur = nxt;
             }
-            if (!valid || internal.size < 2) continue;
+            if (!valid || internal.size < 1) continue;
             const remTree = new Set(Array.from(connTree).filter((k) => !internal.has(k)));
             const compA = new Set([u]);
             const cq = [u];
@@ -6486,10 +6503,14 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         curTotalPts = connPts + remSet.size;
       }
 
+      const keptBaseSockets = new Set();
       const extraSockets = new Set();
       for (const k of connTree) {
         const n = state.tree.nodes[k];
-        if (n && n.kind === "jewel" && !n.refOnly && !anchorSet.has(k) && !baseJewelsSet.has(k)) extraSockets.add(k);
+        if (n && n.kind === "jewel" && !n.refOnly && !anchorSet.has(k)) {
+          if (baseJewelsSet.has(k)) keptBaseSockets.add(k);
+          else extraSockets.add(k);
+        }
       }
       const solveForExtras = (extras) =>
         solveCoreInBrowser(
@@ -6498,11 +6519,11 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
             allowOracle: req.allowOracle,
             extraStartNodes: req.extraStartNodes,
             keepAllocated: false,
-            preferred: Array.from(new Set([...anchors, ...extras])),
+            preferred: Array.from(new Set([...anchors, ...keptBaseSockets, ...extras])),
             remoteEligible: req.remoteEligible,
             requiredSockets: req.requiredSockets,
           },
-          null
+          jewelTieCosts
         );
 
       const peelSubtree = (srcSet, keepSet) => {
@@ -6576,10 +6597,104 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
           (tightRes.totalJewels > baseJewelsSet.size &&
             tightRes.totalPoints - baseRes.totalPoints > (tightRes.totalJewels - baseJewelsSet.size) * maxExtra))
       ) {
-        const tConn = new Set([sNode]);
+        const tConn = new Set(rootSet);
         const tRem = new Set(tightRes.remoteAllocated || []);
         for (const a of tightRes.allocated) if (!tRem.has(a)) tConn.add(a);
         if (pruneFast(tConn)) tightRes = solveForExtras(extraSockets);
+      }
+
+      // Post-tighten multi-hop harvest & at-cap expensive-for-cheap socket upgrade (up to 6 rounds)
+      for (let polish = 0; polish < 6; polish++) {
+        const tSet = new Set(rootSet);
+        const tRem = new Set(tightRes.remoteAllocated || []);
+        for (const a of tightRes.allocated) if (!tRem.has(a)) tSet.add(a);
+        const curJwls = tightRes.totalJewels;
+        const remB = pointCap - tightRes.totalPoints;
+        const { dMap: dPost } = multiBFS(tSet, harvestHop);
+
+        let bestAdd = "", bestH = 999;
+        for (const sid of allSockets) {
+          if (tSet.has(sid) || !dPost.has(sid)) continue;
+          const h = dPost.get(sid);
+          if (h >= 1 && h <= harvestHop && h <= remB) {
+            const newAddedJwls = curJwls + 1 - baseJewelsSet.size;
+            const newAddedPts = tightRes.totalPoints + h - baseRes.totalPoints;
+            if ((newAddedJwls <= 0 || newAddedPts <= newAddedJwls * maxExtra) && h < bestH) {
+              bestH = h;
+              bestAdd = sid;
+            }
+          }
+        }
+        if (bestAdd) {
+          extraSockets.add(bestAdd);
+          const trNext = solveForExtras(extraSockets);
+          if (
+            trNext.totalPoints <= pointCap &&
+            trNext.totalJewels > curJwls &&
+            (trNext.totalJewels <= baseJewelsSet.size ||
+              trNext.totalPoints - baseRes.totalPoints <= (trNext.totalJewels - baseJewelsSet.size) * maxExtra)
+          ) {
+            tightRes = trNext;
+            continue;
+          }
+          extraSockets.delete(bestAdd);
+        }
+
+        if (extraSockets.size > 0) {
+          const cheapSocks = allSockets
+            .filter((sid) => !tSet.has(sid) && dPost.has(sid) && dPost.get(sid) >= 1 && dPost.get(sid) <= 3)
+            .sort((a, b) => dPost.get(a) - dPost.get(b) || a.localeCompare(b));
+          if (cheapSocks.length > 0) {
+            const curPeel = peelSubtree(tSet, buildKeep(extraSockets, ""));
+            let worstS = "", bestSaved = 0;
+            for (const s of extraSockets) {
+              const sub = peelSubtree(curPeel, buildKeep(extraSockets, s));
+              const sv = curPeel.size - sub.size;
+              if (sv > bestSaved || (sv === bestSaved && s > worstS)) {
+                bestSaved = sv;
+                worstS = s;
+              }
+            }
+            if (worstS && bestSaved >= 3) {
+              let swapped = false;
+              if (cheapSocks.length >= 2 && dPost.get(cheapSocks[0]) + dPost.get(cheapSocks[1]) <= bestSaved + remB) {
+                const [s1, s2] = [cheapSocks[0], cheapSocks[1]];
+                extraSockets.delete(worstS);
+                extraSockets.add(s1);
+                extraSockets.add(s2);
+                const trSwap = solveForExtras(extraSockets);
+                if (
+                  trSwap.totalPoints <= pointCap &&
+                  trSwap.totalJewels > curJwls &&
+                  (trSwap.totalJewels <= baseJewelsSet.size ||
+                    trSwap.totalPoints - baseRes.totalPoints <= (trSwap.totalJewels - baseJewelsSet.size) * maxExtra)
+                ) {
+                  tightRes = trSwap;
+                  swapped = true;
+                } else {
+                  extraSockets.delete(s1);
+                  extraSockets.delete(s2);
+                  extraSockets.add(worstS);
+                }
+              }
+              if (!swapped && dPost.get(cheapSocks[0]) <= bestSaved - 2) {
+                const s1 = cheapSocks[0];
+                extraSockets.delete(worstS);
+                extraSockets.add(s1);
+                const trSwap = solveForExtras(extraSockets);
+                if (trSwap.totalPoints <= tightRes.totalPoints - 2 && trSwap.totalJewels >= curJwls) {
+                  tightRes = trSwap;
+                  swapped = true;
+                } else {
+                  extraSockets.delete(s1);
+                  extraSockets.add(worstS);
+                }
+              }
+              if (swapped) continue;
+            }
+          }
+        }
+        break;
       }
       return tightRes;
     };
@@ -8524,7 +8639,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
           const cmStat = cmStatsBySocket.get(nid);
           const isCmSock = cmMode && !!cmStat;
           const isGained = !opts.isExport && state.gainedJewelHighlightSet.has(nid);
-          if (state.flags.showSockets || activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained || isHover) {
+          if (isAlloc || state.flags.showSockets || activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained || isHover) {
             const col = activeJ
               ? activeJ.color
               : isLegSock
@@ -8539,11 +8654,13 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
               ? "#4ade80"
               : isAtdSock && atdStat.allocTotal > 0
               ? GOLD
+              : isAlloc
+              ? ALLOC_GOLD
               : CYAN;
             targetCtx.beginPath();
             targetCtx.arc(base.x, base.y, r * (isGained ? 1.24 : 1.14), 0, Math.PI * 2);
-            targetCtx.strokeStyle = activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained ? col : hexAlpha(CYAN, 0.78);
-            targetCtx.lineWidth = Math.max(9, (activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained ? 1.7 : 1.08) / cam.zoom);
+            targetCtx.strokeStyle = activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained || isAlloc ? col : hexAlpha(CYAN, 0.78);
+            targetCtx.lineWidth = Math.max(9, (activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained || isAlloc ? 1.7 : 1.08) / cam.zoom);
             targetCtx.stroke();
             if (activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained) {
               targetCtx.beginPath();
@@ -8551,7 +8668,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
               targetCtx.fillStyle = col;
               targetCtx.fill();
             }
-            if (nv.code && (activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained || isHover || state.flags.showSockets || cam.zoom >= 0.048)) {
+            if (nv.code && (isAlloc || activeJ || isLegSock || isAtdSock || isTlSock || isCmSock || isGained || isHover || state.flags.showSockets || cam.zoom >= 0.048)) {
               const ksCnt = base.legionKeystones ? base.legionKeystones.length : 0;
               let tagTxt = nv.code;
               if (isLegSock && ksCnt > 1) tagTxt = `${nv.code} ×${ksCnt}`;
@@ -8583,6 +8700,8 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
                 : isGained
                 ? "#86efac"
                 : isAtdSock && atdStat.allocTotal > 0
+                ? GOLD
+                : isAlloc
                 ? GOLD
                 : "#a5f3fc";
               drawWorldTag(targetCtx, base.x, base.y - r * 1.55, tagTxt, tagCol, cam.zoom);
