@@ -1,7 +1,7 @@
 import base64
 import os
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = r"f:\GPT\Project output\program\2026-12-13_poe2-passive-solver"
 FRONT = os.path.join(ROOT, "src", "frontend")
 
 
@@ -38,7 +38,7 @@ def main():
     out_html = html.replace('<link rel="stylesheet" href="style.css">', f"<style>\n{css}\n</style>")
     out_html = out_html.replace('<script src="app.js"></script>', f"{inline_assets}<script>\n{js}\n</script>")
 
-    dst = os.path.join(ROOT, "index.html")
+    dst = os.path.join(ROOT, "poe2-passive-solver_v11.html")
     with open(dst, "w", encoding="utf-8") as f:
         f.write(out_html)
     print(f"Built standalone HTML: {dst} ({os.path.getsize(dst)/1024/1024:.2f} MB)")
