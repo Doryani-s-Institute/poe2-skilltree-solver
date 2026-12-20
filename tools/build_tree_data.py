@@ -6,10 +6,10 @@ import re
 import shutil
 import sqlite3
 
-OUT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TEMP_TREE_DIR = os.environ.get("POE2_RAW_TREE_DIR", os.path.join(os.environ.get("TEMP", "/tmp"), "poe2_10_tree"))
-REF_HTML_PATH = os.environ.get("POE2_REF_HTML", os.path.join(os.path.dirname(OUT_ROOT), "index.html"))
-KB_DB_PATH = os.environ.get("POE2_KB_DB", os.path.join(OUT_ROOT, "data", "poe2_trilingual.db"))
+TEMP_TREE_DIR = os.path.join(os.environ["TEMP"], "poe2_10_tree")
+REF_HTML_PATH = r"d:\QQ文件\下载的资料\poe2-1.0-skilltree-bilingual_fix_1 (1).html"
+KB_DB_PATH = r"f:\GPT\poe-knowledge\kb\poe2_trilingual.db"
+OUT_ROOT = r"f:\GPT\Project output\program\2026-12-13_poe2-passive-solver"
 ASSETS_DIR = os.path.join(OUT_ROOT, "src", "frontend", "assets")
 os.makedirs(ASSETS_DIR, exist_ok=True)
 

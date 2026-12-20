@@ -9,3 +9,5 @@ require (
 	golang.org/x/net v0.59.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 )
+
+replace github.com/egoist/mygo => C:\Users\Administrator\go\pkg\mod\github.com\egoist\mygo@v0.11.1

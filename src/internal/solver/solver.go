@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"sync"
 	"time"
 )
 
@@ -1332,25 +1333,50 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 		travelShared int
 		sockSig      string
 	}
-	var pool []candEntry
-	seenSig := make(map[string]int) // sockSig -> index in pool
+	profileRes := make([]*SolveResult, 5)
+	var wg sync.WaitGroup
+	var progMu sync.Mutex
+	completed := 0
 
 	for profile := 0; profile < 5; profile++ {
-		if err := ctx.Err(); err != nil {
-			return nil, ErrCanceled
-		}
-		var trunkRes *SolveResult
-		if profile == 0 {
-			trunkRes = baseRes
-		} else {
-			costs := makeCustomCosts(profile)
-			trunkRes, err = g.solveCore(ctx, baseReq, costs, nil)
-			if err != nil {
-				continue
+		p := profile
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if ctx.Err() != nil {
+				return
 			}
-		}
-		candRes, err := augmentAndTighten(trunkRes, profile)
-		if err != nil || candRes.TotalPoints > pointCap {
+			var trunkRes *SolveResult
+			if p == 0 {
+				trunkRes = baseRes
+			} else {
+				costs := makeCustomCosts(p)
+				tr, errP := g.solveCore(ctx, baseReq, costs, nil)
+				if errP != nil {
+					return
+				}
+				trunkRes = tr
+			}
+			candRes, errA := augmentAndTighten(trunkRes, p)
+			if errA == nil && candRes != nil && candRes.TotalPoints <= pointCap {
+				profileRes[p] = candRes
+			}
+			progMu.Lock()
+			completed++
+			report("solving", 25.0+float64(completed)*14.0)
+			progMu.Unlock()
+		}()
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, ErrCanceled
+	}
+
+	var pool []candEntry
+	seenSig := make(map[string]int) // sockSig -> index in pool
+	for profile := 0; profile < 5; profile++ {
+		candRes := profileRes[profile]
+		if candRes == nil {
 			continue
 		}
 		jCnt := g.countJewelSockets(candRes.Allocated)
@@ -1381,7 +1407,6 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 			seenSig[sig] = len(pool)
 			pool = append(pool, entry)
 		}
-		report("solving", 25.0+float64(profile+1)*14.0)
 	}
 
 	var bestFinal *SolveResult
@@ -1844,7 +1869,13 @@ func (g *Graph) solveCore(
 
 	report("applying", 95)
 
-	selectedVerts = pruneRedundantSteiner(0, selectedVerts, isTerm, adj)
+	selectedVerts = pruneRedundantSteiner(0, selectedVerts, isTerm, adj, vertUnitCost)
+	if !allExact {
+		selectedVerts = optimizeKeyPathExchange(0, selectedVerts, isTerm, adj, vertUnitCost, globalEdgeTie)
+		selectedVerts = optimizeKeyVertexRelocation(0, selectedVerts, isTerm, adj, vertUnitCost, globalEdgeTie)
+		selectedVerts = optimizeKeyPathExchange(0, selectedVerts, isTerm, adj, vertUnitCost, globalEdgeTie)
+		selectedVerts = pruneRedundantSteiner(0, selectedVerts, isTerm, adj, vertUnitCost)
+	}
 
 	connectedSet := make(map[string]bool, len(baseRoot)+len(terminals)*4)
 	for b := range baseRoot {
@@ -2224,7 +2255,6 @@ type pqItem struct {
 type minPQ []pqItem
 
 func (p minPQ) Len() int            { return len(p) }
-func (p strMinPQ2Dummy) Dummy()     {}
 func (p minPQ) Less(i, j int) bool  { return p[i].dist < p[j].dist }
 func (p minPQ) Swap(i, j int)       { p[i], p[j] = p[j], p[i] }
 func (p *minPQ) Push(x interface{}) { *p = append(*p, x.(pqItem)) }
@@ -2235,8 +2265,6 @@ func (p *minPQ) Pop() interface{} {
 	*p = old[:n-1]
 	return it
 }
-
-type strMinPQ2Dummy struct{}
 
 func dreyfusWagnerExact(
 	ctx context.Context,
@@ -2764,7 +2792,7 @@ func minimalSubtreeForTerminals(
 	return needed, keepEdges
 }
 
-func pruneRedundantSteiner(root int, selected []bool, isTerm []bool, adj [][]int) []bool {
+func pruneRedundantSteiner(root int, selected []bool, isTerm []bool, adj [][]int, vertUnitCost []int64) []bool {
 	n := len(selected)
 	out := make([]bool, n)
 	copy(out, selected)
@@ -2774,6 +2802,14 @@ func pruneRedundantSteiner(root int, selected []bool, isTerm []bool, adj [][]int
 		if out[i] && !isTerm[i] {
 			cands = append(cands, i)
 		}
+	}
+	if len(vertUnitCost) == n {
+		sort.Slice(cands, func(i, j int) bool {
+			if vertUnitCost[cands[i]] != vertUnitCost[cands[j]] {
+				return vertUnitCost[cands[i]] > vertUnitCost[cands[j]]
+			}
+			return cands[i] < cands[j]
+		})
 	}
 	totalTerms := 0
 	for i := 0; i < n; i++ {
@@ -2818,5 +2854,437 @@ func pruneRedundantSteiner(root int, selected []bool, isTerm []bool, adj [][]int
 			}
 		}
 	}
+	return out
+}
+
+// optimizeKeyPathExchange performs iterative Steiner Key-Path Exchange (trunk-segment 2-opt):
+// it decomposes the current Steiner tree into maximal degree-2 non-terminal chains P,
+// temporarily removes P to split the tree into CompA (containing root) and CompB,
+// and finds the globally shortest bridge P' between CompA and CompB via multi-source Dijkstra.
+// Whenever P' has strictly lower vertex cost (or equal vertex cost with strictly smoother tie-break),
+// it swaps P for P', prunes any newly redundant leaves, and repeats until convergence.
+func optimizeKeyPathExchange(
+	root int,
+	selected []bool,
+	isTerm []bool,
+	adj [][]int,
+	vertUnitCost []int64,
+	edgeTieFn func(int, int) int64,
+) []bool {
+	n := len(selected)
+	out := make([]bool, n)
+	copy(out, selected)
+
+	compA := make([]int, n)
+	compB := make([]int, n)
+	dist := make([]int64, n)
+	prev := make([]int, n)
+	var pq minPQ
+	stamp := 0
+
+	for pass := 0; pass < 24; pass++ {
+		// Build induced adjacency & identify key vertices (root, terminals, or degree != 2).
+		selAdj := make([][]int, n)
+		isKey := make([]bool, n)
+		for u := 0; u < n; u++ {
+			if !out[u] {
+				continue
+			}
+			for _, v := range adj[u] {
+				if out[v] {
+					selAdj[u] = append(selAdj[u], v)
+				}
+			}
+			if u == root || isTerm[u] || len(selAdj[u]) != 2 {
+				isKey[u] = true
+			}
+		}
+
+		type keyChain struct {
+			u, w  int
+			chain []int
+		}
+		var chains []keyChain
+		visEdge := make(map[[2]int]bool)
+		for u := 0; u < n; u++ {
+			if !out[u] || !isKey[u] {
+				continue
+			}
+			for _, nb := range selAdj[u] {
+				a, b := u, nb
+				if a > b {
+					a, b = b, a
+				}
+				if visEdge[[2]int{a, b}] {
+					continue
+				}
+				visEdge[[2]int{a, b}] = true
+				if isKey[nb] {
+					continue
+				}
+				var ch []int
+				prevV, cur := u, nb
+				valid := true
+				for !isKey[cur] {
+					ch = append(ch, cur)
+					nxt := -1
+					for _, x := range selAdj[cur] {
+						if x != prevV {
+							nxt = x
+							break
+						}
+					}
+					if nxt == -1 {
+						valid = false
+						break
+					}
+					ea, eb := cur, nxt
+					if ea > eb {
+						ea, eb = eb, ea
+					}
+					visEdge[[2]int{ea, eb}] = true
+					prevV, cur = cur, nxt
+				}
+				if valid && len(ch) >= 1 {
+					chains = append(chains, keyChain{u: u, w: cur, chain: ch})
+				}
+			}
+		}
+
+		if len(chains) == 0 {
+			break
+		}
+
+		improved := false
+		for _, kc := range chains {
+			var oldVertCost int64
+			var oldTieCost int64
+			prevV := kc.u
+			for _, v := range kc.chain {
+				oldVertCost += vertUnitCost[v]
+				oldTieCost += edgeTieFn(prevV, v)
+				prevV = v
+			}
+			oldTieCost += edgeTieFn(prevV, kc.w)
+			oldTotalCost := oldVertCost + oldTieCost
+
+			// Temporarily remove chain P.
+			for _, v := range kc.chain {
+				out[v] = false
+			}
+
+			// Partition remaining selected vertices into CompA (reachable from root) and CompB.
+			stamp++
+			q := []int{root}
+			compA[root] = stamp
+			for head := 0; head < len(q); head++ {
+				u := q[head]
+				for _, v := range adj[u] {
+					if out[v] && compA[v] != stamp {
+						compA[v] = stamp
+						q = append(q, v)
+					}
+				}
+			}
+
+			hasCompB := false
+			for i := 0; i < n; i++ {
+				if out[i] && compA[i] != stamp {
+					compB[i] = stamp
+					hasCompB = true
+				}
+			}
+			if !hasCompB {
+				// Chain P was redundant (part of a cycle); dropping it saves points immediately.
+				out = pruneRedundantSteiner(root, out, isTerm, adj, vertUnitCost)
+				improved = true
+				break
+			}
+
+			// Multi-source Dijkstra from CompA to CompB.
+			for i := 0; i < n; i++ {
+				dist[i] = infCost
+				prev[i] = -1
+			}
+			pq = pq[:0]
+			for _, a := range q {
+				dist[a] = 0
+				pq = append(pq, pqItem{v: a, dist: 0})
+			}
+			heap.Init(&pq)
+
+			hit := -1
+			for len(pq) > 0 {
+				cur := heap.Pop(&pq).(pqItem)
+				u := cur.v
+				if cur.dist != dist[u] {
+					continue
+				}
+				if cur.dist >= oldTotalCost {
+					break
+				}
+				if compB[u] == stamp {
+					hit = u
+					break
+				}
+				for _, v := range adj[u] {
+					if compA[v] == stamp {
+						continue
+					}
+					step := edgeTieFn(u, v)
+					if compB[v] != stamp {
+						step += vertUnitCost[v]
+					}
+					cand := cur.dist + step
+					if cand < dist[v] && cand < oldTotalCost {
+						dist[v] = cand
+						prev[v] = u
+						heap.Push(&pq, pqItem{v: v, dist: cand})
+					}
+				}
+			}
+
+			if hit != -1 && dist[hit] < oldTotalCost {
+				var newPath []int
+				var newVertCost int64
+				for cur := prev[hit]; cur != -1 && compA[cur] != stamp; cur = prev[cur] {
+					newPath = append(newPath, cur)
+					newVertCost += vertUnitCost[cur]
+				}
+				if newVertCost < oldVertCost || (newVertCost == oldVertCost && dist[hit] < oldTotalCost) {
+					for _, v := range newPath {
+						out[v] = true
+					}
+					out = pruneRedundantSteiner(root, out, isTerm, adj, vertUnitCost)
+					improved = true
+					break
+				}
+			}
+
+			// Restore chain P if no strictly better bridge was found.
+			for _, v := range kc.chain {
+				out[v] = true
+			}
+		}
+
+		if !improved {
+			break
+		}
+	}
+
+	return out
+}
+
+// optimizeKeyVertexRelocation performs iterative 3-terminal Steiner hub relocation:
+// for each degree-3 non-terminal hub vertex s in the current tree, it removes s along with
+// its 3 incident degree-2 non-terminal chains (splitting the tree into 3 components C0, C1, C2),
+// runs 3 pruned multi-source Dijkstras from C0, C1, C2, and finds the exact optimal new hub w*
+// minimizing total vertex weight + geometric tie-break across all 3 components.
+func optimizeKeyVertexRelocation(
+	root int,
+	selected []bool,
+	isTerm []bool,
+	adj [][]int,
+	vertUnitCost []int64,
+	edgeTieFn func(int, int) int64,
+) []bool {
+	n := len(selected)
+	out := make([]bool, n)
+	copy(out, selected)
+
+	compID := make([]int, n)
+	var d [3][]int64
+	var p [3][]int
+	for k := 0; k < 3; k++ {
+		d[k] = make([]int64, n)
+		p[k] = make([]int, n)
+	}
+	var pq minPQ
+
+	for pass := 0; pass < 12; pass++ {
+		selAdj := make([][]int, n)
+		isKey := make([]bool, n)
+		var hubs []int
+		for u := 0; u < n; u++ {
+			if !out[u] {
+				continue
+			}
+			for _, v := range adj[u] {
+				if out[v] {
+					selAdj[u] = append(selAdj[u], v)
+				}
+			}
+			if u == root || isTerm[u] || len(selAdj[u]) != 2 {
+				isKey[u] = true
+			}
+			if u != root && !isTerm[u] && len(selAdj[u]) == 3 {
+				hubs = append(hubs, u)
+			}
+		}
+		if len(hubs) == 0 {
+			break
+		}
+
+		improved := false
+		for _, hub := range hubs {
+			// Collect hub + its 3 incident maximal degree-2 non-terminal chains.
+			removed := []int{hub}
+			var oldVertCost int64 = vertUnitCost[hub]
+			var oldTieCost int64
+			for _, nb := range selAdj[hub] {
+				prevV, cur := hub, nb
+				oldTieCost += edgeTieFn(prevV, cur)
+				for !isKey[cur] {
+					removed = append(removed, cur)
+					oldVertCost += vertUnitCost[cur]
+					nxt := -1
+					for _, x := range selAdj[cur] {
+						if x != prevV {
+							nxt = x
+							break
+						}
+					}
+					if nxt == -1 {
+						break
+					}
+					oldTieCost += edgeTieFn(cur, nxt)
+					prevV, cur = cur, nxt
+				}
+			}
+			oldTotalCost := oldVertCost + oldTieCost
+
+			for _, v := range removed {
+				out[v] = false
+			}
+
+			// Partition remaining selected vertices into connected components.
+			for i := 0; i < n; i++ {
+				compID[i] = -1
+			}
+			var comps [3][]int
+			numComps := 0
+			tooMany := false
+			for i := 0; i < n; i++ {
+				if !out[i] || compID[i] != -1 {
+					continue
+				}
+				if numComps >= 3 {
+					tooMany = true
+					break
+				}
+				cid := numComps
+				numComps++
+				q := []int{i}
+				compID[i] = cid
+				for head := 0; head < len(q); head++ {
+					u := q[head]
+					for _, v := range adj[u] {
+						if out[v] && compID[v] == -1 {
+							compID[v] = cid
+							q = append(q, v)
+						}
+					}
+				}
+				comps[cid] = q
+			}
+
+			if tooMany || numComps != 3 {
+				for _, v := range removed {
+					out[v] = true
+				}
+				continue
+			}
+
+			// Run 3 pruned multi-source Dijkstras where d[k][w] excludes vertUnitCost[w].
+			for k := 0; k < 3; k++ {
+				dk := d[k]
+				pk := p[k]
+				for i := 0; i < n; i++ {
+					dk[i] = infCost
+					pk[i] = -1
+				}
+				pq = pq[:0]
+				for _, s := range comps[k] {
+					dk[s] = 0
+					pq = append(pq, pqItem{v: s, dist: 0})
+				}
+				heap.Init(&pq)
+				for len(pq) > 0 {
+					cur := heap.Pop(&pq).(pqItem)
+					u := cur.v
+					if cur.dist != dk[u] || cur.dist >= oldTotalCost {
+						continue
+					}
+					leaveCost := vertUnitCost[u]
+					if compID[u] == k {
+						leaveCost = 0
+					}
+					for _, v := range adj[u] {
+						if compID[v] == k {
+							continue
+						}
+						cand := cur.dist + leaveCost + edgeTieFn(u, v)
+						if cand < dk[v] && cand < oldTotalCost {
+							dk[v] = cand
+							pk[v] = u
+							heap.Push(&pq, pqItem{v: v, dist: cand})
+						}
+					}
+				}
+			}
+
+			bestW := -1
+			bestTotal := oldTotalCost
+			for w := 0; w < n; w++ {
+				if d[0][w] >= infCost || d[1][w] >= infCost || d[2][w] >= infCost {
+					continue
+				}
+				hubCost := vertUnitCost[w]
+				if compID[w] != -1 {
+					hubCost = 0
+				}
+				tot := d[0][w] + d[1][w] + d[2][w] + hubCost
+				if tot < bestTotal {
+					bestTotal = tot
+					bestW = w
+				}
+			}
+
+			if bestW != -1 {
+				newSet := make(map[int]bool)
+				if compID[bestW] == -1 {
+					newSet[bestW] = true
+				}
+				for k := 0; k < 3; k++ {
+					for cur := p[k][bestW]; cur != -1 && compID[cur] != k; cur = p[k][cur] {
+						if compID[cur] == -1 {
+							newSet[cur] = true
+						}
+					}
+				}
+				var newVertCost int64
+				for v := range newSet {
+					newVertCost += vertUnitCost[v]
+				}
+				if newVertCost < oldVertCost || (newVertCost == oldVertCost && bestTotal < oldTotalCost) {
+					for v := range newSet {
+						out[v] = true
+					}
+					out = pruneRedundantSteiner(root, out, isTerm, adj, vertUnitCost)
+					improved = true
+					break
+				}
+			}
+
+			for _, v := range removed {
+				out[v] = true
+			}
+		}
+
+		if !improved {
+			break
+		}
+	}
+
 	return out
 }

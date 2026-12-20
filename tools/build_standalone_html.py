@@ -1,5 +1,6 @@
 import base64
 import os
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -37,6 +38,17 @@ def main():
     )
 
     out_html = html.replace('<link rel="stylesheet" href="style.css">', f"<style>\n{css}\n</style>")
+    # Inline any modular frontend scripts under src/frontend/js/*.js before app.js
+    js_dir = os.path.join(FRONT, "js")
+    if os.path.isdir(js_dir):
+        for fname in sorted(os.listdir(js_dir)):
+            if not fname.endswith(".js"):
+                continue
+            tag = f'<script src="js/{fname}"></script>'
+            if tag in out_html:
+                with open(os.path.join(js_dir, fname), encoding="utf-8") as mf:
+                    mod_js = mf.read()
+                out_html = out_html.replace(tag, f"<script>\n/* module: js/{fname} */\n{mod_js}\n</script>")
     out_html = out_html.replace('<script src="app.js"></script>', f"{inline_assets}<script>\n{js}\n</script>")
 
     pos_args = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -44,6 +56,16 @@ def main():
     with open(dst, "w", encoding="utf-8") as f:
         f.write(out_html)
     print(f"Built standalone HTML: {dst} ({os.path.getsize(dst)/1024/1024:.2f} MB)")
+
+    if "--sync-headless" in sys.argv[1:]:
+        sync_ps1 = r"f:\GPT\tools\poe-kit\passive-solver\sync.ps1"
+        print(f"Syncing headless CLI via {sync_ps1} ...")
+        subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", sync_ps1],
+            check=True,
+        )
+    else:
+        print("Tip: Run ./tools/poe-kit/passive-solver/sync.ps1 (or pass --sync-headless) to sync & test the headless CLI.")
 
 
 if __name__ == "__main__":

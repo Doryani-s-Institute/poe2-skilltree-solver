@@ -38,14 +38,17 @@ type Plan struct {
 	AscID         string              `json:"ascId,omitempty"`
 	AllowOracle   bool                `json:"allowOracle"`
 	Baryanic      bool                `json:"baryanic,omitempty"`
-	Allocated     []string            `json:"allocated"`
-	RemoteOrigins []string            `json:"remoteOrigins,omitempty"`
-	AscAllocated  []string            `json:"ascAllocated,omitempty"`
-	Preferred     []string            `json:"preferred"`
-	Choices        map[string]string   `json:"choices"`
-	ActiveJewels   []JewelSocketConfig `json:"activeJewels,omitempty"`
-	AnointedNodeID string              `json:"anointedNodeId,omitempty"`
-	UpdatedAt      int64               `json:"updatedAt"`
+	Allocated       []string            `json:"allocated"`
+	RemoteOrigins   []string            `json:"remoteOrigins,omitempty"`
+	AscAllocated    []string            `json:"ascAllocated,omitempty"`
+	Preferred       []string            `json:"preferred"`
+	Choices         map[string]string   `json:"choices"`
+	ActiveJewels    []JewelSocketConfig `json:"activeJewels,omitempty"`
+	AnointedNodeID  string              `json:"anointedNodeId,omitempty"`
+	ExtraStartNodes []string            `json:"extraStartNodes,omitempty"`
+	RequiredSockets []string            `json:"requiredSockets,omitempty"`
+	WeaponSets      map[string][]string `json:"weaponSets,omitempty"`
+	UpdatedAt       int64               `json:"updatedAt"`
 }
 
 type Preferences struct {
@@ -184,7 +187,7 @@ func (s *Store) ListPlans() ([]Plan, error) {
 func (s *Store) SavePlan(pl Plan) (Plan, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if pl.ID == "" {
+	if pl.ID == "" || strings.ContainsAny(pl.ID, `/\..`) {
 		pl.ID = newID()
 	}
 	pl.Name = strings.TrimSpace(pl.Name)
@@ -243,6 +246,9 @@ type sharePayload struct {
 	Ch  map[string]string   `json:"ch,omitempty"`
 	Jw  []JewelSocketConfig `json:"jw,omitempty"`
 	An  string              `json:"an,omitempty"`
+	ES  []string            `json:"es,omitempty"`
+	RS  []string            `json:"rs,omitempty"`
+	WS  map[string][]string `json:"ws,omitempty"`
 }
 
 func EncodePlanCode(pl Plan) (string, error) {
@@ -260,6 +266,9 @@ func EncodePlanCode(pl Plan) (string, error) {
 		Ch:  pl.Choices,
 		Jw:  pl.ActiveJewels,
 		An:  pl.AnointedNodeID,
+		ES:  pl.ExtraStartNodes,
+		RS:  pl.RequiredSockets,
+		WS:  pl.WeaponSets,
 	}
 	raw, err := json.Marshal(sp)
 	if err != nil {
@@ -330,8 +339,11 @@ func DecodePlanCode(code string) (Plan, error) {
 		RemoteOrigins: sp.RO,
 		AscAllocated:  sp.AA,
 		Preferred:     sp.P,
-		Choices:        sp.Ch,
-		ActiveJewels:   sp.Jw,
-		AnointedNodeID: sp.An,
+		Choices:         sp.Ch,
+		ActiveJewels:    sp.Jw,
+		AnointedNodeID:  sp.An,
+		ExtraStartNodes: sp.ES,
+		RequiredSockets: sp.RS,
+		WeaponSets:      sp.WS,
 	}, nil
 }

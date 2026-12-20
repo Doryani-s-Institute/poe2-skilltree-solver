@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PoE2 1.0 角色天赋最优路线求解器 v12</title>
+  <title>PoE2 1.0 角色天赋最优路线求解器 v15</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -100,6 +100,12 @@
           <span class="hidden-gem-icon">👁</span>
           <span id="lblHiddenBtn">隱藏天賦</span>
         </button>
+
+        <!-- Dedicated Top Button: Nearby High-Value Notables Recommender (顺路大点推荐) -->
+        <button id="btnNearbyShowcase" class="nearby-top-btn" type="button" title="基于当前已点天赋树，实时推荐 1–5 点内可顺路拿下的高性价比核心大点与基石（支持词条筛选与一键点亮/标偏爱）">
+          <span class="nearby-gem-icon">⚡</span>
+          <span id="lblNearbyBtn">顺路大点</span>
+        </button>
       </div>
 
       <div class="top-bar-right">
@@ -158,6 +164,7 @@
                 <button type="button" class="pop-item" id="menuDuplicatePlan">复制方案</button>
                 <button type="button" class="pop-item" id="menuCopyCode">复制方案码</button>
                 <button type="button" class="pop-item" id="menuCopyLink">复制分享链接</button>
+                <button type="button" class="pop-item" id="menuExportPoB">导出 PoB2 导入码</button>
                 <div class="pop-divider"></div>
                 <button type="button" class="pop-item" id="menuExportPNG">导出高清图片 (PNG)</button>
                 <button type="button" class="pop-item" id="menuOpenDataDir">打开数据目录</button>
@@ -198,6 +205,15 @@
               </select>
 
               <button id="btnGenerate" class="ctrl-btn primary-gold" type="button">自动生成</button>
+
+              <!-- Weapon Set I / II / III Switcher (Manifold Master #50042 unlocks Set III & 30 pts; Witchhunter Weapon Master #8272 gives 124 pts) -->
+              <div class="weapon-set-bar" id="weaponSetBar" role="group" aria-label="武器套裝天賦組">
+                <button type="button" class="ws-opt active" data-ws-mode="" title="编辑共享主天赋树">主樹</button>
+                <button type="button" class="ws-opt ws-1" data-ws-mode="1" title="编辑武器套裝組 I（珊瑚红）">組I <span class="ws-cnt" id="lblWsCnt1">0</span></button>
+                <button type="button" class="ws-opt ws-2" data-ws-mode="2" title="编辑武器套裝組 II（翡翠绿）">組II <span class="ws-cnt" id="lblWsCnt2">0</span></button>
+                <button type="button" class="ws-opt ws-3 locked" data-ws-mode="3" id="btnWs3" title="武器套裝組 III（決鬥者 · 萬兵之主「多重大師 #50042」限定，解锁第 3 组 + 6 点 = 30 点）">組III🔒 <span class="ws-cnt" id="lblWsCnt3">0</span></button>
+                <span class="ws-budget-pill" id="lblWsBudget" title="当前武器套裝天賦上限（默认 24 点；萬兵之主多重大師 30 点；女巫獵人武器大師 124 点）">0/24</span>
+              </div>
             </div>
 
             <!-- Live Generation Progress Row -->
@@ -425,6 +441,32 @@
                   <div id="hiddenPassiveList" class="legion-socket-list hidden-passive-list"></div>
                 </div>
               </div>
+
+              <!-- 7. Nearby High-Value Notables Recommender (⚡ 顺路大点推荐) Drawer -->
+              <div id="nearbyDrawer" class="legion-drawer nearby-drawer hidden">
+                <div class="legion-drawer-head nearby-drawer-head" id="nearbyDrawerHead">
+                  <div class="legion-drawer-title-wrap" data-toggle-min="nearby" title="点击可展开/收起列表">
+                    <span class="legion-drawer-badge nearby-drawer-badge" id="lblNearbyBadge">⚡ 顺路高性价比大点</span>
+                    <small id="lblNearbySub">距当前已点天赋树 1–5 点内可达的核心大点与基石</small>
+                  </div>
+                  <div class="legion-drawer-head-btns">
+                    <button type="button" id="btnMinNearbyDrawer" class="drawer-min-btn" title="最小化收起顺路大点面板">收起 ▴</button>
+                    <button type="button" id="btnCloseNearbyDrawer" class="modal-close" title="关闭顺路大点面板">×</button>
+                  </div>
+                </div>
+                <div class="drawer-collapsible-body" id="nearbyDrawerBody">
+                  <div class="nearby-controls-bar">
+                    <div class="nearby-hop-tabs" id="nearbyHopTabs">
+                      <button type="button" class="nearby-hop-btn" data-nearby-hops="2">≤2点</button>
+                      <button type="button" class="nearby-hop-btn active" data-nearby-hops="3">≤3点</button>
+                      <button type="button" class="nearby-hop-btn" data-nearby-hops="4">≤4点</button>
+                      <button type="button" class="nearby-hop-btn" data-nearby-hops="5">≤5点</button>
+                    </div>
+                    <input id="inputNearbyFilter" type="text" class="anoint-filter-input" placeholder="筛选核心名或词条（如 暴擊 / 攻速 / 護盾 / 投射物）…" autocomplete="off" spellcheck="false">
+                  </div>
+                  <div id="nearbyNotableList" class="legion-socket-list nearby-list"></div>
+                </div>
+              </div>
             </div>
 
             <!-- Canvas-Anchored Jewel Socket / From Nothing Popover -->
@@ -550,12 +592,12 @@
     <!-- Import Plan Code Modal -->
     <div id="modalImport" class="modal-card hidden">
       <div class="modal-head">
-        <h3 id="lblImportTitle" class="modal-title">导入方案码</h3>
+        <h3 id="lblImportTitle" class="modal-title">导入方案码 / PoB2</h3>
         <button type="button" class="modal-close" data-close-modal>×</button>
       </div>
       <div class="modal-body">
-        <p class="muted-small" id="lblImportDesc">粘贴复制的方案码（POE2P2:... / POE2P1:...）或分享链接，保存为新方案，已有方案不会被覆盖。</p>
-        <textarea id="inputImportCode" class="full-textarea" rows="4" placeholder="POE2P2:..."></textarea>
+        <p class="muted-small" id="lblImportDesc">支持粘贴本工具方案码（POE2P2:... / POE2J2:...）、分享链接，或直接粘贴 <b>PoB2 导入码 / pobb.in 链接 / XML</b>，保存为新方案，已有方案不会被覆盖。</p>
+        <textarea id="inputImportCode" class="full-textarea" rows="4" placeholder="POE2P2:... 或 https://pobb.in/... 或 PoB2 导入码"></textarea>
         <div id="importErrorText" class="form-error hidden"></div>
       </div>
       <div class="modal-foot">
@@ -658,7 +700,7 @@
         <div class="settings-group">
           <div class="settings-group-title" id="lblSetAbout">关于与 1.0 数据校验</div>
           <div class="about-box">
-            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v12.0.0</span></div>
+            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v15.0.0</span></div>
             <div class="muted-small" id="lblAboutDesc">基于流放之路2 1.0.0c（瓦爾克拉斯征服者 / Conquerors of Wraeclast）正式版最新角色天赋数据构建：主树 4,476 节点、连通珠宝孔 60 个（S01–S60）、基石天赋 38 个、已按 1.0.0c 补丁移除宏偉巨劍（#58815⇄#37084）跳点漏洞连线、完整支持全图合法跳点机制（虛實交織 805 中圈、道路探求者 / 人格分裂跨职业第二起点、從無到有、受控的蛻變 8 环）、条件与隐藏天赋全量收录、可涂油核心天赋 960 个、已开放升华岛 27 座；范围珠宝半径已按 1.0 补丁全局 -30% 与 PoB2 世界坐标 ×1.2 精确校准。</div>
             <div class="about-actions">
               <button type="button" id="btnSettingsOpenDir" class="ctrl-btn small">打开本地数据目录</button>
@@ -672,6 +714,10 @@
     </div>
   </div>
 
+  <script src="js/solver_browser.js"></script>
+  <script src="js/pob_codec.js"></script>
+  <script src="js/weapon_sets.js"></script>
+  <script src="js/nearby_notables.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

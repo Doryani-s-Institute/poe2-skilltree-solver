@@ -492,7 +492,7 @@
         },
         JSON.parse(localStorage.getItem("poe2_ps_prefs_v2") || localStorage.getItem("poe2_ps_prefs") || "{}")
       );
-      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "12.0.0" };
+      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "15.0.0" };
     },
 
     async solve(req, graphHelper) {
@@ -591,6 +591,9 @@
         ch: plan.choices,
         jw: plan.activeJewels,
         an: plan.anointedNodeId || undefined,
+        es: plan.extraStartNodes && plan.extraStartNodes.length > 0 ? plan.extraStartNodes : undefined,
+        rs: plan.requiredSockets && plan.requiredSockets.length > 0 ? plan.requiredSockets : undefined,
+        ws: plan.weaponSets || undefined,
       };
       const bytes = new TextEncoder().encode(JSON.stringify(payload));
       let bin = "";
@@ -622,6 +625,9 @@
           choices: sp.ch || {},
           activeJewels: sp.jw || [],
           anointedNodeId: sp.an || "",
+          extraStartNodes: sp.es || [],
+          requiredSockets: sp.rs || [],
+          weaponSets: sp.ws || undefined,
         };
       }
       if (hasMyGo) return await window.mygo.call("AppService.DecodePlan", clean);
@@ -636,6 +642,18 @@
         return j;
       }
       throw new Error("不支持的方案码格式");
+    },
+
+    async importPoB(raw) {
+      if (hasMyGo) return await window.mygo.call("AppService.ImportPoB", raw);
+      if (window.Poe2PoBCodec) return await window.Poe2PoBCodec.decodePoBInBrowser(raw);
+      throw new Error("PoB2 解码模块未加载");
+    },
+
+    async exportPoB(req) {
+      if (hasMyGo) return await window.mygo.call("AppService.ExportPoB", req);
+      if (window.Poe2PoBCodec) return await window.Poe2PoBCodec.encodePoBInBrowser(req);
+      throw new Error("PoB2 编码模块未加载");
     },
 
     async copyText(text) {
@@ -728,12 +746,14 @@
       cmShowcase: false,
       anointShowcase: false,
       hiddenShowcase: false,
+      nearbyShowcase: false,
       legionMinimized: false,
       atdMinimized: false,
       timelostMinimized: false,
       cmMinimized: false,
       anointMinimized: false,
       hiddenMinimized: false,
+      nearbyMinimized: false,
       showAllFromNothing: false,
       previewLockedHidden: true,
       previewOracleOverlay: false,
@@ -751,6 +771,10 @@
     hiddenTab: "main",                 // "main" | "asc" | "blighted"
     hiddenOracleFilter: "",
     focusedHiddenNodeId: null,
+    nearbyMaxHops: 3,
+    nearbyFilter: "",
+    nearbyPreviewPath: null,
+    activeWeaponSet: "",               // "" (main tree) | "1" | "2" | "3" (Duelist1 Manifold Master #50042)
     genMode: "min_points",             // "min_points" | "max_jewels"
     maxExtraPerJewel: 5,               // 3..6 passive points per gained jewel socket (default 5 for macro detours!)
     maxJewelsVariation: 0,
@@ -2441,6 +2465,26 @@
     if (terms.length === 0) return finalize(baseRoot, true);
 
     const nodeCost = (nid) => (customCosts && customCosts.has(nid) ? customCosts.get(nid) : 1000000);
+    const solverOpts = {
+      mustKeep: new Set([...baseRoot, ...terms]),
+      rootSet,
+      baseRoot,
+      mustRemoteOrConnect,
+      adj: state.adj,
+      allowNode,
+      isCondOk: (v) => isMainCondSatisfied(v, plannedSet),
+      nodeCost,
+      edgeGeoTie: edgeGeoTieJS,
+    };
+
+    // Exact Dreyfus-Wagner DP for <= 8 non-root terminals in browser (global optimum!)
+    if (window.Poe2BrowserSolver && terms.length <= 8) {
+      const exactTree = window.Poe2BrowserSolver.solveExactSmallInBrowser(terms, solverOpts);
+      if (exactTree) {
+        window.Poe2BrowserSolver.pruneRedundantCostAware(exactTree, solverOpts.mustKeep, rootSet, state.adj, nodeCost);
+        return finalize(exactTree, true);
+      }
+    }
     let termSeeds = terms;
     if (terms.length > 28) {
       termSeeds = [];
@@ -2528,8 +2572,10 @@
       let changed = true;
       while (changed) {
         changed = false;
-        for (const cand of Array.from(inTree)) {
-          if (mustKeep.has(cand)) continue;
+        const cands = Array.from(inTree)
+          .filter((cand) => !mustKeep.has(cand))
+          .sort((a, b) => nodeCost(b) - nodeCost(a));
+        for (const cand of cands) {
           inTree.delete(cand);
           const vis = new Set(rootSet);
           const q = Array.from(rootSet);
@@ -2562,6 +2608,13 @@
         bestScore = weightedScore;
         bestTree = inTree;
       }
+    }
+
+    if (window.Poe2BrowserSolver) {
+      window.Poe2BrowserSolver.optimizeKeyPathExchange(bestTree, solverOpts);
+      window.Poe2BrowserSolver.optimizeKeyVertexRelocation(bestTree, solverOpts);
+      window.Poe2BrowserSolver.optimizeKeyPathExchange(bestTree, solverOpts);
+      window.Poe2BrowserSolver.pruneRedundantCostAware(bestTree, solverOpts.mustKeep, rootSet, state.adj, nodeCost);
     }
 
     return finalize(bestTree, terms.length <= 2);
@@ -5337,6 +5390,73 @@
     drawNodesFromDict(mainNodesDict, false);
     if (asc) drawNodesFromDict(ascNodesDict, true);
 
+    // 5b. Weapon Set I / II / III Colored Edges & Node Halos + Nearby Notable Path Preview
+    if (window.Poe2WeaponSets && state.currentPlan && state.currentPlan.weaponSets) {
+      const wsMap = state.currentPlan.weaponSets;
+      const mainConn = new Set([...allStartClasses.map((c) => c.startNode), ...state.currentPlan.allocated]);
+      for (const k of ["1", "2", "3"]) {
+        const list = wsMap[k] || [];
+        if (list.length === 0) continue;
+        const meta = window.Poe2WeaponSets.SET_META[k];
+        const setIds = new Set(list);
+        targetCtx.save();
+        targetCtx.strokeStyle = meta.color;
+        targetCtx.lineWidth = Math.max(16, 2.5 / cam.zoom);
+        targetCtx.lineCap = "round";
+        for (const u of setIds) {
+          const nu = mainNodesDict[u];
+          if (!nu) continue;
+          for (const v of state.adj.get(u) || []) {
+            if (!(setIds.has(v) && u < v) && !mainConn.has(v)) continue;
+            const nv = mainNodesDict[v];
+            if (!nv) continue;
+            targetCtx.beginPath();
+            targetCtx.moveTo(nu.x, nu.y);
+            targetCtx.lineTo(nv.x, nv.y);
+            targetCtx.stroke();
+          }
+        }
+        for (const u of setIds) {
+          const nu = mainNodesDict[u];
+          if (!nu || !inView(nu.x, nu.y, 180)) continue;
+          const r = nu.kind === "keystone" ? 86 : nu.kind === "notable" ? 66 : 46;
+          targetCtx.beginPath();
+          targetCtx.arc(nu.x, nu.y, r, 0, Math.PI * 2);
+          targetCtx.fillStyle = meta.glow;
+          targetCtx.fill();
+          targetCtx.lineWidth = Math.max(12, 1.8 / cam.zoom);
+          targetCtx.strokeStyle = meta.color;
+          targetCtx.stroke();
+        }
+        targetCtx.restore();
+      }
+    }
+    if (!opts.isExport && state.nearbyPreviewPath && state.nearbyPreviewPath.length > 0) {
+      targetCtx.save();
+      targetCtx.strokeStyle = "#fde047";
+      targetCtx.lineWidth = Math.max(20, 3.0 / cam.zoom);
+      targetCtx.setLineDash([42, 24]);
+      const pSet = new Set(state.nearbyPreviewPath);
+      for (let i = 0; i < state.nearbyPreviewPath.length; i++) {
+        const u = state.nearbyPreviewPath[i];
+        const nu = mainNodesDict[u];
+        if (!nu) continue;
+        if (i + 1 < state.nearbyPreviewPath.length) {
+          const nv = mainNodesDict[state.nearbyPreviewPath[i + 1]];
+          if (nv) {
+            targetCtx.beginPath();
+            targetCtx.moveTo(nu.x, nu.y);
+            targetCtx.lineTo(nv.x, nv.y);
+            targetCtx.stroke();
+          }
+        }
+        targetCtx.beginPath();
+        targetCtx.arc(nu.x, nu.y, i === state.nearbyPreviewPath.length - 1 ? 78 : 42, 0, Math.PI * 2);
+        targetCtx.stroke();
+      }
+      targetCtx.restore();
+    }
+
     // 6. Active Class Start Anchor Emblem + Secondary Jump Start Emblems (道路探求者 / 人格分裂)
     for (let sci = 0; sci < allStartClasses.length; sci++) {
       const sCls = allStartClasses[sci];
@@ -5823,6 +5943,61 @@
       return;
     }
 
+    if (state.activeWeaponSet && window.Poe2WeaponSets) {
+      const setKey = state.activeWeaponSet;
+      const wsMap = window.Poe2WeaponSets.ensureWeaponSetsMap(state.currentPlan);
+      const caps = window.Poe2WeaponSets.getCapabilities({
+        ascId: state.currentPlan.ascId,
+        ascAllocated: Array.from(state.currentPlan.ascAllocated),
+      });
+      if (setKey === "3" && caps.maxSets < 3) {
+        showToast("武器組 III 為決鬥者 · 萬兵之主「多重大師」限定，請先切至萬兵之主並點亮多重大師。");
+        return;
+      }
+      if (state.currentPlan.allocated.has(nid)) {
+        showToast("此節點屬於共享主天賦樹；切回「主樹」模式可取消。");
+        return;
+      }
+      const rootSet = new Set(getAllStartNodes());
+      const ownArr = wsMap[setKey];
+      if (ownArr.includes(nid)) {
+        pushUndo();
+        wsMap[setKey] = ownArr.filter((x) => x !== nid);
+        window.Poe2WeaponSets.pruneDisconnectedInSet(setKey, {
+          allocated: Array.from(state.currentPlan.allocated),
+          weaponSets: wsMap,
+        }, rootSet, state.adj);
+        state.dirty = true;
+        refreshAllUI();
+        return;
+      }
+      const path = window.Poe2WeaponSets.shortestPathInSet(setKey, nid, {
+        plan: {
+          allocated: Array.from(state.currentPlan.allocated),
+          weaponSets: wsMap,
+        },
+        rootSet,
+        adj: state.adj,
+        allowNode: isNodeAllocatable,
+        isCondOk: (v) => isMainCondSatisfied(v, state.currentPlan.allocated),
+      });
+      if (!path || path.length === 0) {
+        showToast("該節點已被其他武器組佔用或無法從當前主樹/本武器組連通。");
+        return;
+      }
+      if (ownArr.length + path.length > caps.budget) {
+        showToast(`武器組 ${setKey} 超出點數上限（${ownArr.length + path.length}/${caps.budget}）`);
+        return;
+      }
+      pushUndo();
+      for (const p of path) {
+        if (!wsMap[setKey].includes(p)) wsMap[setKey].push(p);
+      }
+      state.dirty = true;
+      refreshAllUI();
+      return;
+    }
+
     if (state.currentPlan.allocated.has(nid)) {
       const cut = computeCutNodes(nid);
       if (cut.size > 0) {
@@ -5832,6 +6007,15 @@
           state.currentPlan.remoteOrigins.delete(c);
         }
         reconcileAllocations();
+        if (window.Poe2WeaponSets && state.currentPlan.weaponSets) {
+          const rSet = new Set(getAllStartNodes());
+          for (const k of ["1", "2", "3"]) {
+            window.Poe2WeaponSets.pruneDisconnectedInSet(k, {
+              allocated: Array.from(state.currentPlan.allocated),
+              weaponSets: state.currentPlan.weaponSets,
+            }, rSet, state.adj);
+          }
+        }
         state.dirty = true;
         state.hoveredNodeId = null;
         refreshAllUI();
@@ -6085,6 +6269,12 @@
       const btn = document.getElementById("btnMinHiddenDrawer");
       if (btn) btn.textContent = state.flags.hiddenMinimized ? d.drawerExpand : d.drawerMin;
     }
+    const nbDr = document.getElementById("nearbyDrawer");
+    if (nbDr) {
+      nbDr.classList.toggle("minimized", !!state.flags.nearbyMinimized);
+      const btn = document.getElementById("btnMinNearbyDrawer");
+      if (btn) btn.textContent = state.flags.nearbyMinimized ? d.drawerExpand : d.drawerMin;
+    }
   }
 
   function toggleDrawerMinimize(which, forceVal) {
@@ -6106,6 +6296,9 @@
     } else if (which === "hidden") {
       state.flags.hiddenMinimized =
         typeof forceVal === "boolean" ? forceVal : !state.flags.hiddenMinimized;
+    } else if (which === "nearby") {
+      state.flags.nearbyMinimized =
+        typeof forceVal === "boolean" ? forceVal : !state.flags.nearbyMinimized;
     }
     syncDrawerMinimizeDOM();
     if (!state.viewingAsc && state.camera.zoom <= 0.045) {
@@ -7701,10 +7894,21 @@
     btnToggle.classList.toggle("active-outline", !!state.prefs.showInspector);
 
     const usedPts = state.currentPlan.allocated.size;
+    const wsSum = window.Poe2WeaponSets
+      ? window.Poe2WeaponSets.getSummary({
+          ascId: state.currentPlan.ascId,
+          ascAllocated: Array.from(state.currentPlan.ascAllocated),
+          allocated: Array.from(state.currentPlan.allocated),
+          weaponSets: state.currentPlan.weaponSets,
+        })
+      : { totalEffectivePts: usedPts, maxSetPts: 0 };
     const maxPts = state.tree.maxPoints;
     const counterEl = document.getElementById("lblPointCounter");
-    counterEl.textContent = d.pointsFmt(usedPts, maxPts);
-    counterEl.classList.toggle("over", usedPts > maxPts);
+    counterEl.textContent =
+      wsSum.maxSetPts > 0
+        ? `${d.pointsFmt(wsSum.totalEffectivePts, maxPts)} (含武器組 ${wsSum.maxSetPts})`
+        : d.pointsFmt(usedPts, maxPts);
+    counterEl.classList.toggle("over", wsSum.totalEffectivePts > maxPts);
 
     const asc = getActiveAsc();
     const ascCounterEl = document.getElementById("lblAscCounter");
@@ -7823,6 +8027,165 @@
     pickEl.innerHTML = sectionsHtml.join("");
   }
 
+  function getExtraStartNodes() {
+    return getActiveExtraStartClasses().map((c) => c.startNode);
+  }
+
+  function getAllStartNodes() {
+    return [currentStartNode(), ...getExtraStartNodes()].filter(Boolean);
+  }
+
+  function renderWeaponSetBar() {
+    if (!window.Poe2WeaponSets || !state.currentPlan) return;
+    const sum = window.Poe2WeaponSets.getSummary({
+      ascId: state.currentPlan.ascId,
+      ascAllocated: Array.from(state.currentPlan.ascAllocated),
+      allocated: Array.from(state.currentPlan.allocated),
+      weaponSets: state.currentPlan.weaponSets,
+    });
+    const c1 = document.getElementById("lblWsCnt1");
+    const c2 = document.getElementById("lblWsCnt2");
+    const c3 = document.getElementById("lblWsCnt3");
+    const bud = document.getElementById("lblWsBudget");
+    const btn3 = document.getElementById("btnWs3");
+    if (c1) c1.textContent = String(sum.s1);
+    if (c2) c2.textContent = String(sum.s2);
+    if (c3) c3.textContent = String(sum.s3);
+    if (bud) bud.textContent = `${sum.maxSetPts}/${sum.budget}`;
+    if (btn3) {
+      btn3.classList.toggle("locked", sum.maxSets < 3);
+      btn3.innerHTML = sum.maxSets >= 3
+        ? `組III <span class="ws-cnt" id="lblWsCnt3">${sum.s3}</span>`
+        : `組III🔒 <span class="ws-cnt" id="lblWsCnt3">${sum.s3}</span>`;
+    }
+    if (state.activeWeaponSet === "3" && sum.maxSets < 3) {
+      state.activeWeaponSet = "";
+    }
+    document.querySelectorAll("#weaponSetBar [data-ws-mode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.wsMode === state.activeWeaponSet);
+    });
+  }
+
+  function toggleNearbyShowcase(forceVal) {
+    const next = typeof forceVal === "boolean" ? forceVal : !state.flags.nearbyShowcase;
+    state.flags.nearbyShowcase = next;
+    const btn = document.getElementById("btnNearbyShowcase");
+    if (btn) btn.classList.toggle("active", next);
+    const dr = document.getElementById("nearbyDrawer");
+    if (dr) dr.classList.toggle("hidden", !next);
+    if (!next) {
+      state.nearbyPreviewPath = null;
+      requestDraw();
+      return;
+    }
+    state.flags.nearbyMinimized = false;
+    syncDrawerMinimizeDOM();
+    renderNearbyDrawer();
+    requestDraw();
+  }
+
+  function renderNearbyDrawer() {
+    if (!state.flags.nearbyShowcase || !state.tree || !window.Poe2NearbyNotables) return;
+    const listEl = document.getElementById("nearbyNotableList");
+    if (!listEl) return;
+    const rootSet = new Set(getAllStartNodes());
+    const hits = window.Poe2NearbyNotables.computeNearbyNotables(
+      {
+        tree: state.tree,
+        adj: state.adj,
+        rootSet,
+        allocatedSet: state.currentPlan.allocated,
+        allowNode: isNodeAllocatable,
+        isCondOk: (v) => isMainCondSatisfied(v, state.currentPlan.allocated),
+        resolveView: resolveNodeView,
+      },
+      state.nearbyMaxHops,
+      state.nearbyFilter
+    );
+    const subEl = document.getElementById("lblNearbySub");
+    if (subEl) subEl.textContent = `≤${state.nearbyMaxHops} 点内共找到 ${hits.length} 个未点核心/基石`;
+    if (hits.length === 0) {
+      listEl.innerHTML = `<div class="muted-small" style="padding:12px;text-align:center;">暂无符合条件的顺路大点，可调大点数上限或清空筛选词。</div>`;
+      return;
+    }
+    const maxShow = 60;
+    listEl.innerHTML = hits
+      .slice(0, maxShow)
+      .map((item) => {
+        const isPref = state.currentPlan.preferred.has(item.id);
+        const statPreview = (item.stats || []).slice(0, 2).join(" · ");
+        return `
+          <div class="nearby-item" data-nearby-id="${item.id}" data-nearby-path="${item.path.join(",")}">
+            <div class="nearby-item-top">
+              <span class="nearby-item-name ${item.kind}">${escapeHtml(item.name)}</span>
+              <span class="nearby-hop-pill">+${item.hops} 点</span>
+            </div>
+            <div class="nearby-item-stats">${escapeHtml(statPreview)}</div>
+            <div class="nearby-item-actions">
+              <button type="button" class="ctrl-btn small primary-gold" data-nearby-alloc="${item.id}">一键点亮 (+${item.hops})</button>
+              <button type="button" class="ctrl-btn small" data-nearby-pref="${item.id}">${isPref ? "★ 已偏爱" : "☆ 标偏爱"}</button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function convertPoBResultToPlan(pob) {
+    // Map PoB2 classId / className to tree_1_0 class
+    let cls = state.classById.get(pob.classId);
+    if (!cls && pob.className) {
+      const target = pob.className.toLowerCase();
+      cls = state.tree.classes.find((c) => (c.name.en || "").toLowerCase() === target);
+    }
+    if (!cls) cls = state.classById.get(2) || state.tree.classes[0];
+
+    let ascId = "";
+    if (cls && Array.isArray(cls.ascendancies) && cls.ascendancies.length > 0) {
+      if (pob.ascendName && pob.ascendName !== "None") {
+        const an = pob.ascendName.toLowerCase();
+        const found = cls.ascendancies.find((a) => (a.en || "").toLowerCase() === an);
+        if (found) ascId = found.id;
+      }
+      if (!ascId && pob.ascendClassId > 0 && pob.ascendClassId <= cls.ascendancies.length) {
+        ascId = cls.ascendancies[pob.ascendClassId - 1].id;
+      }
+    }
+
+    const allocated = [];
+    const ascAllocated = [];
+    for (const nid of pob.nodes || []) {
+      const s = String(nid);
+      if (state.tree.nodes[s] && s !== cls.startNode) allocated.push(s);
+      else if (state.tree.ascNodes && state.tree.ascNodes[s]) ascAllocated.push(s);
+    }
+    const ws = { "1": [], "2": [], "3": [] };
+    if (pob.weaponSets) {
+      for (const k of ["1", "2", "3"]) {
+        if (Array.isArray(pob.weaponSets[k])) {
+          ws[k] = pob.weaponSets[k].map(String).filter((s) => !!state.tree.nodes[s] && !allocated.includes(s));
+        }
+      }
+    }
+    return {
+      id: "",
+      name: pob.buildName || "PoB2 导入方案",
+      version: "1.0",
+      classId: cls.id,
+      ascId,
+      allowOracle: ascId === "Druid1" && ascAllocated.includes("5571"),
+      baryanic: false,
+      allocated,
+      remoteOrigins: [],
+      ascAllocated,
+      preferred: [],
+      choices: {},
+      activeJewels: [],
+      anointedNodeId: "",
+      weaponSets: ws,
+    };
+  }
+
   function refreshAllUI() {
     renderStaticLabels();
     renderClassAndAscBar();
@@ -7838,6 +8201,8 @@
     if (state.flags.cmShowcase) renderCmDrawer();
     if (state.flags.anointShowcase) renderAnointDrawer();
     if (state.flags.hiddenShowcase) renderHiddenDrawer();
+    if (state.flags.nearbyShowcase) renderNearbyDrawer();
+    renderWeaponSetBar();
     if (state.jewelPopoverNodeId) renderJewelPopover();
     updateHistoryButtons();
     requestDraw();
@@ -8091,6 +8456,9 @@
       choices: Object.assign({}, state.currentPlan.choices),
       activeJewels: serializeJewelsArray(),
       anointedNodeId: state.currentPlan.anointedNodeId || "",
+      extraStartNodes: getExtraStartNodes(),
+      requiredSockets: Array.from(state.currentPlan.requiredSockets || []),
+      weaponSets: state.currentPlan.weaponSets || { "1": [], "2": [], "3": [] },
     };
   }
 
@@ -8122,7 +8490,15 @@
       choices: Object.assign({}, pl.choices || {}),
       activeJewels: jMap,
       anointedNodeId: pl.anointedNodeId && state.tree.nodes[pl.anointedNodeId] ? String(pl.anointedNodeId) : "",
+      extraStartNodes: Array.isArray(pl.extraStartNodes) ? pl.extraStartNodes.slice() : [],
+      requiredSockets: new Set(pl.requiredSockets || []),
+      weaponSets: {
+        "1": Array.isArray(pl.weaponSets?.["1"]) ? pl.weaponSets["1"].slice() : [],
+        "2": Array.isArray(pl.weaponSets?.["2"]) ? pl.weaponSets["2"].slice() : [],
+        "3": Array.isArray(pl.weaponSets?.["3"]) ? pl.weaponSets["3"].slice() : [],
+      },
     };
+    state.activeWeaponSet = "";
     state.dirty = markDirty;
     state.undoStack.length = 0;
     state.redoStack.length = 0;
@@ -8257,6 +8633,81 @@
     document.getElementById("btnHiddenShowcase").addEventListener("click", () => {
       toggleHiddenShowcase();
     });
+    document.getElementById("btnNearbyShowcase").addEventListener("click", () => {
+      toggleNearbyShowcase();
+    });
+    document.getElementById("btnMinNearbyDrawer").addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleDrawerMinimize("nearby");
+    });
+    document.getElementById("btnCloseNearbyDrawer").addEventListener("click", () => {
+      toggleNearbyShowcase(false);
+    });
+    document.getElementById("nearbyHopTabs").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-nearby-hops]");
+      if (!btn) return;
+      state.nearbyMaxHops = parseInt(btn.dataset.nearbyHops, 10) || 3;
+      document.querySelectorAll("#nearbyHopTabs [data-nearby-hops]").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+      });
+      renderNearbyDrawer();
+    });
+    document.getElementById("inputNearbyFilter").addEventListener("input", (e) => {
+      state.nearbyFilter = e.target.value || "";
+      renderNearbyDrawer();
+    });
+    const nbListEl = document.getElementById("nearbyNotableList");
+    nbListEl.addEventListener("mouseover", (e) => {
+      const item = e.target.closest("[data-nearby-path]");
+      if (!item) return;
+      const p = (item.dataset.nearbyPath || "").split(",").filter(Boolean);
+      state.nearbyPreviewPath = p.length > 0 ? p : null;
+      requestDraw();
+    });
+    nbListEl.addEventListener("mouseleave", () => {
+      if (state.nearbyPreviewPath) {
+        state.nearbyPreviewPath = null;
+        requestDraw();
+      }
+    });
+    nbListEl.addEventListener("click", (e) => {
+      const allocBtn = e.target.closest("[data-nearby-alloc]");
+      if (allocBtn) {
+        e.stopPropagation();
+        const prevWs = state.activeWeaponSet;
+        state.activeWeaponSet = "";
+        allocateOrUnallocateNode(allocBtn.dataset.nearbyAlloc);
+        state.activeWeaponSet = prevWs;
+        state.nearbyPreviewPath = null;
+        return;
+      }
+      const prefBtn = e.target.closest("[data-nearby-pref]");
+      if (prefBtn) {
+        e.stopPropagation();
+        togglePreferredNode(prefBtn.dataset.nearbyPref);
+        return;
+      }
+      const item = e.target.closest("[data-nearby-id]");
+      if (item) locateNode(item.dataset.nearbyId, true);
+    });
+    document.getElementById("weaponSetBar").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-ws-mode]");
+      if (!btn) return;
+      const mode = btn.dataset.wsMode;
+      if (mode === "3" && window.Poe2WeaponSets) {
+        const caps = window.Poe2WeaponSets.getCapabilities({
+          ascId: state.currentPlan.ascId,
+          ascAllocated: Array.from(state.currentPlan.ascAllocated),
+        });
+        if (caps.maxSets < 3) {
+          showToast("武器組 III 為決鬥者 · 萬兵之主「多重大師 (#50042)」限定（額外解鎖第 3 組武器套裝 + 6 點 = 30 點），已為你提示升華位置。");
+          return;
+        }
+      }
+      state.activeWeaponSet = mode;
+      renderWeaponSetBar();
+      showToast(mode ? `已切換至「武器套裝組 ${mode === "1" ? "I" : mode === "2" ? "II" : "III"}」編輯模式` : "已切回共享主天賦樹編輯模式");
+    });
     document.getElementById("btnLangF2").addEventListener("click", () => {
       toggleLanguageF2();
     });
@@ -8312,7 +8763,8 @@
           (which === "timelost" && state.flags.timelostMinimized) ||
           (which === "cm" && state.flags.cmMinimized) ||
           (which === "anoint" && state.flags.anointMinimized) ||
-          (which === "hidden" && state.flags.hiddenMinimized)
+          (which === "hidden" && state.flags.hiddenMinimized) ||
+          (which === "nearby" && state.flags.nearbyMinimized)
         ) {
           toggleDrawerMinimize(which, false);
         }
@@ -8866,7 +9318,14 @@
       const raw = document.getElementById("inputImportCode").value;
       const errEl = document.getElementById("importErrorText");
       try {
-        const decoded = await Backend.decodePlan(raw);
+        let decoded;
+        if (window.Poe2PoBCodec && window.Poe2PoBCodec.isPoBInput(raw)) {
+          showToast("正在解析 PoB2 導入碼 / pobb.in…");
+          const pob = await Backend.importPoB(raw);
+          decoded = convertPoBResultToPlan(pob);
+        } else {
+          decoded = await Backend.decodePlan(raw);
+        }
         decoded.id = "";
         const saved = await Backend.savePlan(decoded);
         state.plans.unshift(saved);
@@ -8874,7 +9333,7 @@
         closeModal();
         showToast(uiDict().savedToast);
       } catch (err) {
-        errEl.textContent = "方案码不完整或格式不正确：" + String(err.message || err);
+        errEl.textContent = "导入失败（方案码或 PoB2 格式不正确）：" + String(err.message || err);
         errEl.classList.remove("hidden");
       }
     });
@@ -8987,6 +9446,35 @@
     document.getElementById("shareCopyCode").addEventListener("click", () => doCopyCode(false));
     document.getElementById("menuCopyLink").addEventListener("click", () => doCopyCode(true));
     document.getElementById("shareCopyLink").addEventListener("click", () => doCopyCode(true));
+    document.getElementById("menuExportPoB").addEventListener("click", async () => {
+      closeAllPopovers();
+      try {
+        const cls = getActiveClass();
+        const asc = getActiveAsc();
+        let ascIdx = 0;
+        if (cls && asc && Array.isArray(cls.ascendancies)) {
+          const i = cls.ascendancies.findIndex((a) => a.id === asc.id);
+          if (i >= 0) ascIdx = i + 1;
+        }
+        const allNodes = [
+          ...Array.from(state.currentPlan.allocated),
+          ...Array.from(state.currentPlan.ascAllocated),
+        ];
+        const code = await Backend.exportPoB({
+          buildName: state.currentPlan.name,
+          classId: state.currentPlan.classId,
+          ascendClassId: ascIdx,
+          className: (cls && cls.name && cls.name.en) || "Ranger",
+          ascendName: (asc && asc.en) || "None",
+          nodes: allNodes,
+          weaponSets: state.currentPlan.weaponSets || {},
+        });
+        await Backend.copyText(code);
+        showToast("已复制 PoB2 导入码到剪贴板！");
+      } catch (err) {
+        showError("导出 PoB2 失败：" + String(err.message || err));
+      }
+    });
     document.getElementById("menuExportPNG").addEventListener("click", () => {
       closeAllPopovers();
       exportHighResPNG();

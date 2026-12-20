@@ -1,0 +1,250 @@
+package store
+
+import (
+	"bytes"
+	"compress/zlib"
+	"context"
+	"encoding/base64"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type PoBImportResult struct {
+	BuildName     string              `json:"buildName"`
+	ClassID       int                 `json:"classId"`
+	AscendClassID int                 `json:"ascendClassId"`
+	ClassName     string              `json:"className"`
+	AscendName    string              `json:"ascendName"`
+	Nodes         []string            `json:"nodes"`
+	WeaponSets    map[string][]string `json:"weaponSets,omitempty"`
+	TreeVersion   string              `json:"treeVersion,omitempty"`
+}
+
+type PoBExportRequest struct {
+	BuildName     string              `json:"buildName"`
+	ClassID       int                 `json:"classId"`
+	AscendClassID int                 `json:"ascendClassId"`
+	ClassName     string              `json:"className"`
+	AscendName    string              `json:"ascendName"`
+	Nodes         []string            `json:"nodes"`
+	WeaponSets    map[string][]string `json:"weaponSets,omitempty"`
+}
+
+var pobbinURLRe = regexp.MustCompile(`(?i)(?:https?://)?(?:www\.)?pobb\.in/([A-Za-z0-9_-]{4,32})`)
+
+type pobXMLRoot struct {
+	Build struct {
+		ClassName       string `xml:"className,attr"`
+		AscendClassName string `xml:"ascendClassName,attr"`
+	} `xml:"Build"`
+	Tree struct {
+		ActiveSpec int `xml:"activeSpec,attr"`
+		Specs      []struct {
+			Title         string `xml:"title,attr"`
+			TreeVersion   string `xml:"treeVersion,attr"`
+			ClassID       string `xml:"classId,attr"`
+			AscendClassID string `xml:"ascendClassId,attr"`
+			Nodes         string `xml:"nodes,attr"`
+			WeaponSet1    string `xml:"weaponSet1,attr"`
+			WeaponSet2    string `xml:"weaponSet2,attr"`
+			WeaponSet3    string `xml:"weaponSet3,attr"`
+		} `xml:"Spec"`
+	} `xml:"Tree"`
+}
+
+func fetchPoBBinRaw(ctx context.Context, id string) (string, error) {
+	reqCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	url := "https://pobb.in/" + id + "/raw"
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, url, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "poe2-passive-solver/15")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("failed to fetch pobb.in/%s: %w", id, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("pobb.in/%s returned HTTP %d", id, resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024))
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(body)), nil
+}
+
+func inflatePoBBase64(rawCode string) ([]byte, error) {
+	cleaned := strings.Map(func(r rune) rune {
+		if r == ' ' || r == '\n' || r == '\r' || r == '\t' {
+			return -1
+		}
+		return r
+	}, rawCode)
+	// Standard PoB codes use URL-safe base64 (- and _), sometimes with or without padding.
+	cleaned = strings.ReplaceAll(cleaned, "+", "-")
+	cleaned = strings.ReplaceAll(cleaned, "/", "_")
+	cleaned = strings.TrimRight(cleaned, "=")
+	comp, err := base64.RawURLEncoding.DecodeString(cleaned)
+	if err != nil {
+		return nil, fmt.Errorf("invalid PoB base64: %w", err)
+	}
+	zr, err := zlib.NewReader(bytes.NewReader(comp))
+	if err != nil {
+		return nil, fmt.Errorf("invalid PoB zlib stream: %w", err)
+	}
+	defer zr.Close()
+	return io.ReadAll(io.LimitReader(zr, 8*1024*1024))
+}
+
+func parseNodeListCSV(s string) []string {
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	parts := strings.Split(s, ",")
+	seen := make(map[string]bool, len(parts))
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		id := strings.TrimSpace(p)
+		if id != "" && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func DecodePoBInput(ctx context.Context, input string) (*PoBImportResult, error) {
+	s := strings.TrimSpace(input)
+	if s == "" {
+		return nil, errors.New("empty PoB input")
+	}
+	if m := pobbinURLRe.FindStringSubmatch(s); len(m) == 2 {
+		raw, err := fetchPoBBinRaw(ctx, m[1])
+		if err != nil {
+			return nil, err
+		}
+		s = raw
+	}
+	var xmlBytes []byte
+	if strings.HasPrefix(s, "<") {
+		xmlBytes = []byte(s)
+	} else {
+		dec, err := inflatePoBBase64(s)
+		if err != nil {
+			return nil, err
+		}
+		xmlBytes = dec
+	}
+
+	var doc pobXMLRoot
+	if err := xml.Unmarshal(xmlBytes, &doc); err != nil {
+		return nil, fmt.Errorf("invalid PoB XML: %w", err)
+	}
+	if len(doc.Tree.Specs) == 0 {
+		return nil, errors.New("PoB XML contains no <Tree><Spec>")
+	}
+	specIdx := doc.Tree.ActiveSpec - 1
+	if specIdx < 0 || specIdx >= len(doc.Tree.Specs) {
+		specIdx = 0
+	}
+	spec := doc.Tree.Specs[specIdx]
+	cid, _ := strconv.Atoi(strings.TrimSpace(spec.ClassID))
+	aid, _ := strconv.Atoi(strings.TrimSpace(spec.AscendClassID))
+	name := strings.TrimSpace(spec.Title)
+	if name == "" {
+		if doc.Build.AscendClassName != "" && doc.Build.AscendClassName != "None" {
+			name = "PoB · " + doc.Build.AscendClassName
+		} else if doc.Build.ClassName != "" {
+			name = "PoB · " + doc.Build.ClassName
+		} else {
+			name = "PoB 导入方案"
+		}
+	}
+
+	ws := map[string][]string{}
+	if w1 := parseNodeListCSV(spec.WeaponSet1); len(w1) > 0 {
+		ws["1"] = w1
+	}
+	if w2 := parseNodeListCSV(spec.WeaponSet2); len(w2) > 0 {
+		ws["2"] = w2
+	}
+	if w3 := parseNodeListCSV(spec.WeaponSet3); len(w3) > 0 {
+		ws["3"] = w3
+	}
+	if len(ws) == 0 {
+		ws = nil
+	}
+
+	return &PoBImportResult{
+		BuildName:     name,
+		ClassID:       cid,
+		AscendClassID: aid,
+		ClassName:     strings.TrimSpace(doc.Build.ClassName),
+		AscendName:    strings.TrimSpace(doc.Build.AscendClassName),
+		Nodes:         parseNodeListCSV(spec.Nodes),
+		WeaponSets:    ws,
+		TreeVersion:   strings.TrimSpace(spec.TreeVersion),
+	}, nil
+}
+
+func EncodePoBCode(req PoBExportRequest) (string, error) {
+	nodes := append([]string(nil), req.Nodes...)
+	sort.Strings(nodes)
+	title := strings.TrimSpace(req.BuildName)
+	if title == "" {
+		title = "PoE2 Passive Solver"
+	}
+	clsName := strings.TrimSpace(req.ClassName)
+	if clsName == "" {
+		clsName = "Ranger"
+	}
+	ascName := strings.TrimSpace(req.AscendName)
+	if ascName == "" {
+		ascName = "None"
+	}
+
+	esc := func(v string) string {
+		var b bytes.Buffer
+		_ = xml.EscapeText(&b, []byte(v))
+		return b.String()
+	}
+
+	var wsAttrs strings.Builder
+	for _, k := range []string{"1", "2", "3"} {
+		if len(req.WeaponSets[k]) > 0 {
+			cp := append([]string(nil), req.WeaponSets[k]...)
+			sort.Strings(cp)
+			wsAttrs.WriteString(fmt.Sprintf(` weaponSet%s="%s"`, k, strings.Join(cp, ",")))
+		}
+	}
+
+	xmlStr := fmt.Sprintf(
+		`<?xml version="1.0" encoding="UTF-8"?>`+"\n"+
+			`<PathOfBuilding>`+
+			`<Build level="100" className="%s" ascendClassName="%s"/>`+
+			`<Tree activeSpec="1"><Spec title="%s" treeVersion="0_5" classId="%d" ascendClassId="%d" nodes="%s"%s/></Tree>`+
+			`</PathOfBuilding>`,
+		esc(clsName), esc(ascName), esc(title), req.ClassID, req.AscendClassID, strings.Join(nodes, ","), wsAttrs.String(),
+	)
+
+	var buf bytes.Buffer
+	zw := zlib.NewWriter(&buf)
+	if _, err := zw.Write([]byte(xmlStr)); err != nil {
+		return "", err
+	}
+	if err := zw.Close(); err != nil {
+		return "", err
+	}
+	return base64.URLEncoding.EncodeToString(buf.Bytes()), nil
+}

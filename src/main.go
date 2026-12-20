@@ -38,6 +38,7 @@ type AppService struct {
 
 	solveMu     sync.Mutex
 	solveCancel context.CancelFunc
+	solveSeq    uint64
 }
 
 type BootstrapResponse struct {
@@ -69,7 +70,7 @@ func (a *AppService) Bootstrap(ctx context.Context) (*BootstrapResponse, error) 
 		Plans:       plans,
 		Preferences: prefs,
 		DataDir:     a.store.RootDir(),
-		AppVersion:  "12.0.0",
+		AppVersion:  "15.0.0",
 	}, nil
 }
 
@@ -79,12 +80,16 @@ func (a *AppService) Solve(ctx context.Context, req solver.SolveRequest) (*solve
 	if a.solveCancel != nil {
 		a.solveCancel()
 	}
+	a.solveSeq++
+	mySeq := a.solveSeq
 	a.solveCancel = cancel
 	a.solveMu.Unlock()
 
 	defer func() {
 		a.solveMu.Lock()
-		a.solveCancel = nil
+		if a.solveSeq == mySeq {
+			a.solveCancel = nil
+		}
 		a.solveMu.Unlock()
 		cancel()
 	}()
@@ -135,6 +140,14 @@ func (a *AppService) EncodePlan(ctx context.Context, pl store.Plan) (string, err
 
 func (a *AppService) DecodePlan(ctx context.Context, code string) (store.Plan, error) {
 	return store.DecodePlanCode(code)
+}
+
+func (a *AppService) ImportPoB(ctx context.Context, input string) (*store.PoBImportResult, error) {
+	return store.DecodePoBInput(ctx, input)
+}
+
+func (a *AppService) ExportPoB(ctx context.Context, req store.PoBExportRequest) (string, error) {
+	return store.EncodePoBCode(req)
 }
 
 func (a *AppService) CopyText(ctx context.Context, text string) error {
@@ -249,7 +262,7 @@ func main() {
 
 	app.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
-			Title:           "PoE2 1.0 角色天赋最优路线求解器 v12",
+			Title:           "PoE2 1.0 角色天赋最优路线求解器 v15",
 			Width:           1480,
 			Height:          885,
 			MinWidth:        1024,

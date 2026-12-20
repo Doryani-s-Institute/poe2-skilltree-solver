@@ -512,3 +512,101 @@ func TestConditionalHiddenPassivesPoE2Tree10(t *testing.T) {
 		t.Logf("Monk Bow S21 (var=%d) verified: pts=%d jewels=%d (S21 #36634 allocated at 0 extra points!)", v, rBow.TotalPoints, rBow.TotalJewels)
 	}
 }
+
+func TestLargeBlockKeyPathExchange(t *testing.T) {
+	// Regression test for >12 terminals on Ranger (classId=2) where greedy + winSize=9 LNS
+	// previously locked the 3-point upper bridge (16460 -> 24825 -> 29479 -> 50469 -> 32701)
+	// even though 60505 (on the way to 50884 原始震擊) already connects to 32701 in 2 points (65009 -> 29517).
+	jsonPath := filepath.Join("..", "..", "frontend", "assets", "tree_1_0.json")
+	raw, err := os.ReadFile(jsonPath)
+	if err != nil {
+		t.Fatalf("read tree_1_0.json: %v", err)
+	}
+	g, err := LoadGraph(raw)
+	if err != nil {
+		t.Fatalf("LoadGraph: %v", err)
+	}
+
+	var upperNotables []string
+	for nid, n := range g.Nodes {
+		if n.RefOnly || n.Oracle || n.CondHidden || n.Unlock != nil {
+			continue
+		}
+		if n.Kind == "notable" && n.X >= 3500 && n.X <= 8500 && n.Y >= -5500 && n.Y <= -400 {
+			upperNotables = append(upperNotables, nid)
+		}
+	}
+	sort.Strings(upperNotables)
+	if len(upperNotables) < 14 {
+		t.Fatalf("expected >=14 upper notables, got %d", len(upperNotables))
+	}
+
+	pref := append([]string{"28992", "50884", "12611", "31683"}, upperNotables[:14]...)
+	res, err := g.Solve(context.Background(), SolveRequest{
+		ClassID:   2, // Ranger
+		Preferred: pref,
+	}, nil)
+	if err != nil {
+		t.Fatalf("Solve Ranger 18-terminal regression: %v", err)
+	}
+	verifyConnected(t, g, 2, false, res.Allocated, pref)
+
+	allocSet := make(map[string]bool, len(res.Allocated))
+	for _, a := range res.Allocated {
+		allocSet[a] = true
+	}
+	if allocSet["24825"] && allocSet["29479"] && allocSet["50469"] {
+		t.Fatalf("Key-Path Exchange failed: still used 3-pt bridge {24825, 29479, 50469} instead of 2-pt shortcut {65009, 29517}! total=%d", res.TotalPoints)
+	}
+	if !allocSet["65009"] || !allocSet["29517"] {
+		t.Logf("Note: solved with total=%d without {24825,29479,50469}; 65009=%v 29517=%v", res.TotalPoints, allocSet["65009"], allocSet["29517"])
+	}
+	t.Logf("Ranger 18-terminal Key-Path Exchange verified: total=%d elapsed=%dms (65009=%v, 29517=%v, old3pt=%v)",
+		res.TotalPoints, res.ElapsedMs, allocSet["65009"], allocSet["29517"], allocSet["24825"] && allocSet["29479"] && allocSet["50469"])
+}
+
+func TestKeyVertexRelocationAndCostAwarePrune(t *testing.T) {
+	// 1. Test cost-aware pruneRedundantSteiner on a 4-cycle:
+	// 0 (root) -- 1 (cheap jewel socket, cost 996000) -- 3 (terminal)
+	// 0 (root) -- 2 (normal small, cost 1000000)      -- 3 (terminal)
+	// With both 1 and 2 selected, cost-aware pruning MUST drop 2 (expensive) and keep 1 (jewel socket),
+	// even though 1 has a smaller index than 2!
+	adj4 := [][]int{
+		{1, 2},
+		{0, 3},
+		{0, 3},
+		{1, 2},
+	}
+	sel4 := []bool{true, true, true, true}
+	term4 := []bool{true, false, false, true}
+	cost4 := []int64{0, PointUnit - 4000, PointUnit, PointUnit}
+	pruned := pruneRedundantSteiner(0, sel4, term4, adj4, cost4)
+	if !pruned[1] || pruned[2] {
+		t.Fatalf("expected cost-aware prune to keep cheap node 1 and drop expensive node 2, got %v", pruned)
+	}
+
+	// 2. Test optimizeKeyVertexRelocation on a 3-star hub:
+	// Terminals: 0 (root), 1, 2.
+	// Old suboptimal hub: 3 connected via 2-step chains to 0,1,2:
+	//   0 - 4 - 3, 1 - 5 - 3, 2 - 6 - 3 (total 4 Steiner nodes: 3,4,5,6)
+	// Better hub: 7 directly connected to 0, 1, 2 (total 1 Steiner node: 7, saving 3 points!)
+	adj8 := [][]int{
+		{4, 7},    // 0
+		{5, 7},    // 1
+		{6, 7},    // 2
+		{4, 5, 6}, // 3 (old degree-3 hub)
+		{0, 3},    // 4
+		{1, 3},    // 5
+		{2, 3},    // 6
+		{0, 1, 2}, // 7 (optimal hub)
+	}
+	sel8 := []bool{true, true, true, true, true, true, true, false}
+	term8 := []bool{true, true, true, false, false, false, false, false}
+	cost8 := []int64{0, PointUnit, PointUnit, PointUnit, PointUnit, PointUnit, PointUnit, PointUnit}
+	unitTie := func(a, b int) int64 { return 10 }
+
+	reloc := optimizeKeyVertexRelocation(0, sel8, term8, adj8, cost8, unitTie)
+	if !reloc[7] || reloc[3] || reloc[4] || reloc[5] || reloc[6] {
+		t.Fatalf("expected 3-star hub relocation to swap {3,4,5,6} -> {7}, got %v", reloc)
+	}
+}

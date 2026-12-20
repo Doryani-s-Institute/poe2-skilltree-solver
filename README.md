@@ -1,14 +1,47 @@
-# PoE2 1.0 角色天赋最优路线求解器 (v12)
+# PoE2 1.0 角色天赋最优路线求解器 (v15)
 
 参考 `mygo-atlas` 的三栏桌面交互逻辑与 `poe2-1.0-skilltree-bilingual` 的清爽画布渲染构建的《流放之路2》（Path of Exile 2）1.0.0c「瓦爾克拉斯征服者」（Conquerors of Wraeclast）**角色被动天赋树最优路线求解器与珠宝范围模拟器**。
 
-## 在线访问与桌面版下载
+## 产物入口
 
-- **GitHub Pages 在线网页版**：https://doryani-s-institute.github.io/poe2-skilltree-solver/
-  - 内联全量 1.0.0c 正式版三语角色天赋数据（含全部合法连线、条件隐藏天赋与 960 个核心天赋的 13 种液態情感项链涂油配方）与 4 张官方 WebP 雪碧图，支持浏览器免安装即开即用、`F2` 繁英秒切、`#share=` 在线分享链接与离线双击打开（`index.html`）。
-- **Windows 单文件原生桌面版（Release `v12.0.0`，推荐复杂多目标求解）**：https://github.com/Doryani-s-Institute/poe2-skilltree-solver/releases/tag/v12.0.0
-  - `poe2-passive-solver_v12.exe`：基于 `github.com/egoist/mygo` + WebView2 打包，内置 Go 多核精确 Steiner 树路线求解引擎（支持「最少点数」与全局换道绕路「◈ 寻孔新路径」双模式、0 额外点珠宝孔平局优先替换、收紧后余量二次补孔与满点高费孔换低费双孔升级、已按 1.0.0c 移除 `宏偉巨劍` 跳点漏洞连线、完整支持多起点与全量合法隔空跳点精确建模、条件隐藏天赋前置递归展开与未解锁防穿桥约束）、本地 `%AppData%\poe2-passive-solver\` 方案库与回收站（`trash/`）、原生高清 PNG 保存对话框与剪贴板支持。
-  - `poe2-passive-solver_v12.html`：单文件离线网页版，无需联网与后端服务即可双击运行。
+- **v15 免安装桌面版（单文件原生窗口，推荐）**：`poe2-passive-solver_v15.exe`
+  - 基于 `github.com/egoist/mygo` + WebView2 打包，内置 Go 多核精确 Steiner 树路线求解引擎，v15 全新支持 **PoB2 / `pobb.in` 双向导入导出**、**武器套裝天赋组 I/II/III（決鬥者 · 萬兵之主 `多重大師 #50042` 解锁第 3 组 + 6 点 = 30 点，女巫獵人 `武器大師 #8272` 124 点）**、**「⚡ 顺路大点」1–5 点高性价比推荐面板**，以及前端 4 模块拆分、浏览器端小目标精确 Dreyfus-Wagner + 3-Star Hub Relocation 和全量方案码持久化。
+- **v15 离线单文件网页版**：`poe2-passive-solver_v15.html`
+  - 内联全量 1.0 正式版三语角色天赋数据、4 个独立模块化前端引擎（`solver_browser.js` / `pob_codec.js` / `weapon_sets.js` / `nearby_notables.js`）与 4 张官方 WebP 雪碧图，无需任何后端服务即可离线双击运行。
+- **历史基线保留**：`poe2-passive-solver_v14.exe`、`poe2-passive-solver_v14.html`、`poe2-passive-solver_v13.exe`、`poe2-passive-solver_v13.html` … `poe2-passive-solver_v1.exe`、`poe2-passive-solver_v1.html`（按版本规范独立保留）。
+
+## v15 新增：PoB2 双向导入导出 · 武器套裝 I/II/III（萬兵之主限定 3 组）· 顺路大点推荐 · 三大架构短板修复
+
+1. **PoB2 导入码 / `pobb.in` 双向导入导出（Go 桌面端 + 浏览器原生 zlib 双端支持）**
+   - 导入弹窗自动识别 `POE2P2:` / `POE2J2:`、分享链接、`pobb.in/<id>` 链接、PoB2 Base64 导入码或 `<PathOfBuilding>` XML，一键还原职业、升华、主树/升华节点及武器套裝组；「其它」菜单新增「导出 PoB2 导入码」一键复制到剪贴板。
+2. **武器套裝天赋组（Weapon Set I / II / III · 严格对齐 1.0 升华机制）**
+   - 工具栏新增 `[主樹 | 組I | 組II | 組III]` 编辑切换条，画布以珊瑚红 / 翡翠绿 / 天蓝三色叠加绘制各组专属路径与节点光环，并按 `共享主干 + max(组I, 组II, 组III)` 精确统计有效总点数：
+     - 默认全职业 **2 组（I/II）、24 点上限**；
+     - 点亮 **決鬥者 · 萬兵之主 `多重大師 (#50042)`** 自动解锁 **第 3 组（組 III）** 且上限提升至 **`24 + 6 = 30 点`**；
+     - 点亮 **傭兵 · 女巫獵人 `武器大師 (#8272)`** 上限自动提升至 **`24 + 100 = 124 点`**。
+3. **顶部「⚡ 顺路大点」1–5 点高性价比核心推荐面板**
+   - 基于当前已点天赋树实时多源 BFS 搜索 `≤2 / ≤3 / ≤4 / ≤5` 点内可达的全部未点核心大点与基石，支持词条关键词筛选、悬停画布虚线路径预览、一键点亮或标为 `★ 偏爱`。
+4. **解决三大架构与体验短板**
+   - **前端模块化**：拆分出 `src/frontend/js/{solver_browser,pob_codec,weapon_sets,nearby_notables}.js`，`build_standalone_html.py` 自动内联打包为单文件离线 HTML；
+   - **浏览器端求解器追平桌面端**：离线 HTML 现已具备 `≤8` 目标全局精确 Dreyfus-Wagner DP、Key-Path Exchange 2-opt 与 3-Star Hub Relocation；
+   - **方案码全量持久化 + `internal/store` 单测**：`store.Plan` 与 `POE2P2:` / `POE2J2:` 完整向后兼容持久化 `extraStartNodes`、`requiredSockets` 与 `weaponSets`，并补齐 `store_test.go` 全量回归测试。
+
+## v14 新增：全链路自检修复（真多核并行提速 3.4× / 三叉枢纽重定位 / 权重感知裁剪 / 并发取消竞态修复）
+
+1. **「◈ 寻孔新路径」5 套宏观换道走廊真多核并行化（`solveMaxJewels` 提速 3.1×–4.0×）**
+   - 原版 `profile 0..4` 顺序串行执行，现改为 `sync.WaitGroup` 多核并行计算 + 确定性顺序汇总（结果 100% 比特一致）；实测全套 `max_jewels` 回归用例从 `5.74s` 降至 `1.68s`（单次 5 基石寻孔从 `3.04s` 降至 `0.90s`）。
+2. **新增「三叉枢纽重定位（3-Star Hub Relocation）」优化（`optimizeKeyVertexRelocation`）**
+   - 补齐 2-opt 主干段替换无法移动度为 3 的非目标 Steiner 枢纽的盲区：自动拆解度为 3 的纯过路枢纽及其 3 条分叉链，将树分为 3 个连通分量后以 3 路剪枝多源 Dijkstra 搜索全局最优新枢纽并回代验证。
+3. **修复 `pruneRedundantSteiner`（Go 与 JS 双端）忽略节点权重导致可能误删低权珠宝孔的隐患**
+   - 冗余裁剪前按节点成本降序排列，确保高成本普通过路点优先被删、低成本顺路珠宝插槽不被误裁。
+4. **修复桌面端 `AppService.Solve` 并发取消竞态与 `store.SavePlan` 路径穿越校验**
+   - 为 `Solve` 补充单调序号 `solveSeq`，防止旧请求被新请求取消后在 `defer` 中误清新请求的 `solveCancel`；为 `SavePlan` 补齐与 `DeletePlan` 一致的 `ID` 路径安全校验，并清理死代码 `strMinPQ2Dummy`。
+
+## v13 新增：大目标数「主干段最短桥替换（Key-Path Exchange）」优化（Go / 浏览器双端同步）
+
+- **修复标星目标超过 12 个进入大块启发式求解（`solveLargeBlockLNS` / 浏览器端 `solveCoreInBrowser`）时，旧主干桥被局部窗口锁死导致多花 1 点的问题**：
+  - 典型案例：遊俠（Ranger）同时点取上方多组核心与下方 `原始震擊 (#50884)` 时，初始贪心会先沿 `16460 → 24825 → 29479 → 50469 → 32701`（3 个过路小点）连通上半区，待后续接入底线经过 `60505` 后，因 `32701` 上方挂着超过 9 个目标，`winSize = 9` 的 LNS 局部窗口始终将该 3 点旧桥锁死为 0 成本保留边，未能切换为 `60505 → 65009 → 29517 → 32701`（仅 2 个过路小点，立省 1 点）。
+  - 现已在 Go 求解器（`optimizeKeyPathExchange`）与离线 HTML 浏览器求解器（`solveCoreInBrowser`）双端加入迭代式 **Key-Path Exchange（主干段 2-opt 最短桥替换）**：自动拆解树中所有度为 2 的纯过路主干链，移去后将树分为两半并运行多源 Dijkstra 寻找全局更短（或同点数更平滑）的新桥进行替换与冗余叶裁剪，并新增 18 目标遊俠回归测试 `TestLargeBlockKeyPathExchange` 锁定验收。
 
 ## v12 新增：适配 PoE2 1.0.0c 补丁移除「宏偉巨劍」跳点漏洞连线 & 版本一致性修复
 
