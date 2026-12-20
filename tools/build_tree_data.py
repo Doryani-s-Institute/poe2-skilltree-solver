@@ -15,27 +15,30 @@ os.makedirs(ASSETS_DIR, exist_ok=True)
 
 
 def build_tw_to_cn_converter():
-    """Build character-level + PoE2-term-level Traditional -> Simplified converter from poe2_trilingual.db + standard Hanzi table."""
-    char_freq = {}
-    if os.path.exists(KB_DB_PATH):
-        conn = sqlite3.connect(KB_DB_PATH)
-        cur = conn.cursor()
-        for sql in [
-            "SELECT name_tw, name_cn FROM entities WHERE name_tw IS NOT NULL AND name_cn IS NOT NULL",
-            "SELECT base_tw, base_cn FROM entities WHERE base_tw IS NOT NULL AND base_cn IS NOT NULL",
-            "SELECT tags_tw, tags_cn FROM entities WHERE tags_tw IS NOT NULL AND tags_cn IS NOT NULL",
-            "SELECT mod_text_tw, mod_text_cn FROM local_mods WHERE mod_text_tw IS NOT NULL AND mod_text_cn IS NOT NULL",
-        ]:
-            cur.execute(sql)
-            for tw_s, cn_s in cur.fetchall():
-                if len(tw_s) == len(cn_s):
-                    for ct, cc in zip(tw_s, cn_s):
-                        if ct != cc and "\u4e00" <= ct <= "\u9fff" and "\u4e00" <= cc <= "\u9fff":
-                            d = char_freq.setdefault(ct, {})
-                            d[cc] = d.get(cc, 0) + 1
-        conn.close()
+    """Build accurate Traditional -> Simplified converter using Windows LCMapStringEx (with clean fallback)."""
+    win_convert = None
+    if os.name == "nt":
+        try:
+            import ctypes
+            kernel32 = ctypes.windll.kernel32
+            LCMAP_SIMPLIFIED_CHINESE = 0x02000000
 
-    char_map = {ct: max(d.items(), key=lambda x: x[1])[0] for ct, d in char_freq.items()}
+            def _win_tw_to_cn(s: str) -> str:
+                if not s:
+                    return ""
+                n = kernel32.LCMapStringEx("zh-CN", LCMAP_SIMPLIFIED_CHINESE, s, -1, None, 0, None, None, 0)
+                if n <= 0:
+                    return s
+                buf = ctypes.create_unicode_buffer(n)
+                kernel32.LCMapStringEx("zh-CN", LCMAP_SIMPLIFIED_CHINESE, s, -1, buf, n, None, None, 0)
+                return buf.value
+
+            if _win_tw_to_cn("護甲傷害") == "护甲伤害":
+                win_convert = _win_tw_to_cn
+        except Exception:
+            win_convert = None
+
+    char_map = {}
 
     extra_pairs = (
         "與与為为對对於于從从將将會会個个們们這这時时過过進进還还並并點点擊击傷伤護护閃闪盾盾"
@@ -81,6 +84,9 @@ def build_tw_to_cn_converter():
     trans_table = str.maketrans(char_map)
 
     phrase_fixes = [
+        ("昇华", "升华"),
+        ("什麽", "什么"),
+        ("什麼", "什么"),
         ("女术者", "魔巫"),
         ("女猎人", "女猎手"),
         ("僧侣", "武僧"),
@@ -92,7 +98,7 @@ def build_tw_to_cn_converter():
     def to_cn(text: str) -> str:
         if not text:
             return ""
-        out = text.translate(trans_table)
+        out = win_convert(text) if win_convert is not None else text.translate(trans_table)
         for a, b in phrase_fixes:
             out = out.replace(a, b)
         return out
@@ -654,7 +660,8 @@ def main():
 
         return [a_id, b_id, 0, 0, 0, oracle_flag]
 
-    # Collect raw main-tree undirected pairs (keeping in-game jump-shortcut edges like Group 528 Greatsword #37084 <-> #58815 intact!)
+    # Collect raw main-tree undirected pairs, filtering out patched collinear skip-node bug edges
+    # (e.g. PoE2 1.0.0c fixed Greatsword wheel Group 528 ghost shortcut #37084 <-> #58815 that skipped 3 blade smalls).
     raw_main_pairs = set()
     for nid in sorted(main_ids, key=lambda x: int(x) if x.isdigit() else 0):
         o = tw_nodes[nid]
@@ -667,9 +674,38 @@ def main():
             if nb in main_ids and nb != nid:
                 raw_main_pairs.add(pair_key(nid, nb))
 
-    if ("37084", "58815") in raw_main_pairs:
-        nodes_out["37084"]["jumpPeer"] = "58815"
-        nodes_out["58815"]["jumpPeer"] = "37084"
+    # Detect and strip collinear straight-line ghost edges that pass directly across >=2 intermediate non-start nodes
+    collinear_removed = []
+    for pk in sorted(raw_main_pairs):
+        a_id, b_id = pk
+        na, nb = nodes_out[a_id], nodes_out[b_id]
+        if na["kind"] == "start" or nb["kind"] == "start":
+            continue
+        seg_probe = build_segment_tuple(a_id, b_id)
+        if seg_probe[2] != 0:
+            continue
+        ax, ay, bx, by = na["x"], na["y"], nb["x"], nb["y"]
+        dx, dy = bx - ax, by - ay
+        l2 = dx * dx + dy * dy
+        if l2 < 1e-3:
+            continue
+        passed = []
+        for mid_id in main_ids:
+            if mid_id == a_id or mid_id == b_id:
+                continue
+            mn = nodes_out[mid_id]
+            if mn["kind"] == "start":
+                continue
+            t = ((mn["x"] - ax) * dx + (mn["y"] - ay) * dy) / l2
+            if 0.05 < t < 0.95:
+                px, py = ax + t * dx, ay + t * dy
+                if math.hypot(mn["x"] - px, mn["y"] - py) < 20.0:
+                    passed.append(mid_id)
+        if len(passed) >= 2:
+            collinear_removed.append((pk, passed))
+    for pk, passed in collinear_removed:
+        raw_main_pairs.discard(pk)
+        print(f"Filtered collinear cross-node bug edge {pk[0]} <-> {pk[1]} (crossed {len(passed)} nodes: {passed})")
 
     # Build main-tree undirected edges & render segments
     edges_out = []

@@ -492,7 +492,7 @@
         },
         JSON.parse(localStorage.getItem("poe2_ps_prefs_v2") || localStorage.getItem("poe2_ps_prefs") || "{}")
       );
-      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "7.0.0" };
+      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "12.0.0" };
     },
 
     async solve(req, graphHelper) {
@@ -1018,7 +1018,6 @@
       replacedByChoice: base.replacedByChoice || "",
       blighted: !!base.blighted,
       blightedJewel: !!base.blightedJewel,
-      jumpPeer: base.jumpPeer || "",
       refOnly: !!base.refOnly,
       anoint: !!base.anoint,
       recipe: base.recipe || null,
@@ -5659,16 +5658,6 @@
             state.prefs.language === "en"
               ? `Multi-choice Ascendancy (${nv.variants.length} variants) — Click / Right-click to choose effect`
               : `升华多选分支（共 ${nv.variants.length} 项效果）— 左键/右键选择或切换效果`
-          }</div>`
-        );
-      }
-
-      if (nv.jumpPeer) {
-        metaLines.push(
-          `<div style="color:#4ade80;font-weight:700">${
-            state.prefs.language === "en"
-              ? `⚡ Native In-Game Jump Edge: Connects directly to #${nv.jumpPeer}, skipping 3 Greatsword blade smalls (saves 3 pts to Greatsword & S37)!`
-              : `⚡ 游戏原生跳点连线：与 #${nv.jumpPeer} 直接跨点连通，跳过中间 3 个剑身小点（省 3 点直达宏偉巨劍与 S37）！`
           }</div>`
         );
       }

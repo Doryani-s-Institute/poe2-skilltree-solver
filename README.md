@@ -1,14 +1,25 @@
-# PoE2 1.0 角色天赋最优路线求解器 (v11)
+# PoE2 1.0 角色天赋最优路线求解器 (v12)
 
-参考 `mygo-atlas` 的三栏桌面交互逻辑与 `poe2-1.0-skilltree-bilingual` 的清爽画布渲染构建的《流放之路2》（Path of Exile 2）1.0.0「瓦爾克拉斯征服者」（Conquerors of Wraeclast）**角色被动天赋树最优路线求解器与珠宝范围模拟器**。
+参考 `mygo-atlas` 的三栏桌面交互逻辑与 `poe2-1.0-skilltree-bilingual` 的清爽画布渲染构建的《流放之路2》（Path of Exile 2）1.0.0c「瓦爾克拉斯征服者」（Conquerors of Wraeclast）**角色被动天赋树最优路线求解器与珠宝范围模拟器**。
 
-## 产物入口
+## 在线访问与桌面版下载
 
-- **v11 免安装桌面版（单文件原生窗口，推荐）**：`poe2-passive-solver_v11.exe`
-  - 基于 `github.com/egoist/mygo` + WebView2 打包，内置 Go 多核精确 Steiner 树路线求解引擎（支持「最少点数」与全局换道绕路「◈ 寻孔新路径」双模式、0 额外点珠宝孔平局优先替换、收紧后余量二次补孔与满点高费孔换低费双孔升级、`宏偉巨劍` 原生跳点、多起点与全量隔空跳点精确建模、条件隐藏天赋前置递归展开与未解锁防穿桥约束）、本地 `%AppData%\poe2-passive-solver\` 方案库与回收站（`trash/`）、原生高清 PNG 保存对话框与剪贴板支持。
-- **v11 离线单文件网页版**：`poe2-passive-solver_v11.html`
-  - 内联全量 1.0 正式版三语角色天赋数据（含全部跳点连线、条件隐藏天赋与 960 个核心天赋的 13 种液態情感项链涂油配方）与 4 张官方 WebP 雪碧图（`skills.webp`、`skills-disabled.webp`、`frame.webp`、`group-background.webp`），无需任何后端服务即可直接在浏览器离线双击运行。
-- **历史基线保留**：`poe2-passive-solver_v10.exe`、`poe2-passive-solver_v10.html`、`poe2-passive-solver_v9.exe`、`poe2-passive-solver_v9.html`、`poe2-passive-solver_v8.exe`、`poe2-passive-solver_v8.html`、`poe2-passive-solver_v7.exe`、`poe2-passive-solver_v7.html`、`poe2-passive-solver_v6.exe`、`poe2-passive-solver_v6.html`、`poe2-passive-solver_v5.exe`、`poe2-passive-solver_v5.html`、`poe2-passive-solver_v4.exe`、`poe2-passive-solver_v4.html`、`poe2-passive-solver_v3.exe`、`poe2-passive-solver_v3.html`、`poe2-passive-solver_v2.exe`、`poe2-passive-solver_v2.html`、`poe2-passive-solver_v1.exe`、`poe2-passive-solver_v1.html`（按版本规范独立保留）。
+- **GitHub Pages 在线网页版**：https://doryani-s-institute.github.io/poe2-skilltree-solver/
+  - 内联全量 1.0.0c 正式版三语角色天赋数据（含全部合法连线、条件隐藏天赋与 960 个核心天赋的 13 种液態情感项链涂油配方）与 4 张官方 WebP 雪碧图，支持浏览器免安装即开即用、`F2` 繁英秒切、`#share=` 在线分享链接与离线双击打开（`index.html`）。
+- **Windows 单文件原生桌面版（Release `v12.0.0`，推荐复杂多目标求解）**：https://github.com/Doryani-s-Institute/poe2-skilltree-solver/releases/tag/v12.0.0
+  - `poe2-passive-solver_v12.exe`：基于 `github.com/egoist/mygo` + WebView2 打包，内置 Go 多核精确 Steiner 树路线求解引擎（支持「最少点数」与全局换道绕路「◈ 寻孔新路径」双模式、0 额外点珠宝孔平局优先替换、收紧后余量二次补孔与满点高费孔换低费双孔升级、已按 1.0.0c 移除 `宏偉巨劍` 跳点漏洞连线、完整支持多起点与全量合法隔空跳点精确建模、条件隐藏天赋前置递归展开与未解锁防穿桥约束）、本地 `%AppData%\poe2-passive-solver\` 方案库与回收站（`trash/`）、原生高清 PNG 保存对话框与剪贴板支持。
+  - `poe2-passive-solver_v12.html`：单文件离线网页版，无需联网与后端服务即可双击运行。
+
+## v12 新增：适配 PoE2 1.0.0c 补丁移除「宏偉巨劍」跳点漏洞连线 & 版本一致性修复
+
+1. **移除 S37（`#24912`）前方「宏偉巨劍 (Greatsword, Group 528)」已被 1.0.0c 修复的跨点跳线（`#58815 ⇄ #37084`）**
+   - GGG 已在 **PoE2 1.0.0c** 补丁中正式修复该跳点漏洞（*"Fixed a bug where Passives could skip being allocated on the Greatsword Notable Passive wheel"*）。
+   - 已在数据构建管线恢复共线跨多点漏洞边自动过滤（精准剔除 `#37084 ⇄ #58815`），同步移除节点 `jumpPeer` 标记与悬浮卡跳点提示，并更新 Go 单元测试验证从 `#37258` 经完整剑身（`#58815 → #29997 → #30636 → #57292 → #37084 → #10048 → #24912`）精确消耗 **7 点**（主树 5,180 边 / 5,168 渲染线段，0 共线穿点）。
+   - 合法的升华与传奇珠宝跳点机制（`虛實交織`、`道路探求者`、`人格分裂`、`從無到有`、`受控的蛻變` 8 环）完整保留。
+2. **全面排查并修复简体中文回退乱码、版本号滞后与构建脚本硬编码路径问题**
+   - 修复 `tools/build_tree_data.py` 中旧版繁简字符表从三语库按等长词条逐字映射导致部分简体回退词条与背景故事乱码的隐患（如 `增加15%投射物傷害` 曾误转为乱码），改为 Windows 原生 `LCMapStringEx` 精确繁简转换并保留 PoE2 术语映射。
+   - 同步修复桌面端窗口标题/引导接口（`main.go`）、网页标题与设置关于弹窗（`index.html`）滞留在 `v10`/`10.0.0` 以及离线浏览器模式 `appVersion` 滞留在 `7.0.0` 的问题，统一更新至 `v12` / `12.0.0`。
+   - 将 `tools/build_standalone_html.py` 改为相对路径并支持命令行指定输出路径，避免公共仓库与本地版本化构建冲突。
 
 ## v11 新增：修复「受控的蛻變」8 档圆环名称错位问题
 

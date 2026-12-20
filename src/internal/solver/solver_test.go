@@ -435,22 +435,30 @@ func TestConditionalHiddenPassivesPoE2Tree10(t *testing.T) {
 		verifyConnected(t, g, 3, false, r.Allocated, []string{hid})
 	}
 
-	// 5. Verify Greatsword (宏偉巨劍 Group 528) in-game jump edge #58815 <-> #37084 is RESTORED (4 steps from #37258 to S37 #24912 instead of 7!):
-	spSword, err := g.ShortestPath(3, false, []string{"37258"}, "24912")
-	// Note: #37258 must be connected to start first if using ShortestPath; instead solve KeepAllocated=false for {"37258", "24912"} vs {"37258"}!
-	_ = spSword
+	// 5. Verify PoE2 1.0.0c Greatsword (宏偉巨劍 Group 528) bug fix: jump edge #58815 <-> #37084 is REMOVED,
+	// so reaching S37 (#24912) from #37258 MUST traverse all 3 blade smalls (#58815 -> #29997 -> #30636 -> #57292 -> #37084 -> #10048 -> #24912 = 7 pts!):
+	for _, nb := range g.Adj["58815"] {
+		if nb == "37084" {
+			t.Fatalf("Patched 1.0.0c Greatsword skip-node bug edge #58815 <-> #37084 must NOT exist in graph!")
+		}
+	}
+	for _, nb := range g.Adj["37084"] {
+		if nb == "58815" {
+			t.Fatalf("Patched 1.0.0c Greatsword skip-node bug edge #37084 <-> #58815 must NOT exist in graph!")
+		}
+	}
 	rBase37258, err := g.Solve(context.Background(), SolveRequest{ClassID: 3, Preferred: []string{"37258"}}, nil)
 	if err != nil {
 		t.Fatalf("Solve #37258: %v", err)
 	}
-	rJumpS37, err := g.Solve(context.Background(), SolveRequest{ClassID: 3, KeepAllocated: true, Allocated: rBase37258.Allocated, Preferred: []string{"24912"}}, nil)
+	rSwordS37, err := g.Solve(context.Background(), SolveRequest{ClassID: 3, KeepAllocated: true, Allocated: rBase37258.Allocated, Preferred: []string{"24912"}}, nil)
 	if err != nil {
 		t.Fatalf("Solve #37258 -> S37 (#24912): %v", err)
 	}
-	if rJumpS37.AddedPoints != 4 {
-		t.Fatalf("Expected Greatsword jump #58815 -> #37084 -> #10048 -> #24912 to add exact 4 pts from #37258, got %d", rJumpS37.AddedPoints)
+	if rSwordS37.AddedPoints != 7 {
+		t.Fatalf("Expected Greatsword blade path #58815 -> #29997 -> #30636 -> #57292 -> #37084 -> #10048 -> #24912 to add exact 7 pts from #37258 after 1.0.0c fix, got %d", rSwordS37.AddedPoints)
 	}
-	t.Logf("Greatsword jump #58815 <-> #37084 verified: #37258 -> S37 adds exact %d pts (saves 3 blade pts!)", rJumpS37.AddedPoints)
+	t.Logf("Greatsword 1.0.0c fix verified (#58815 <-> #37084 removed): #37258 -> S37 adds exact %d pts through full blade!", rSwordS37.AddedPoints)
 
 	// 6. Verify Secondary Start Jump (Ranger Pathfinder #16433 道路探求者 -> Sorceress start "54447"):
 	rSingleStart, err := g.Solve(context.Background(), SolveRequest{
