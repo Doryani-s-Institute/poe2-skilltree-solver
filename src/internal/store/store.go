@@ -45,10 +45,11 @@ type Plan struct {
 	Choices         map[string]string   `json:"choices"`
 	ActiveJewels    []JewelSocketConfig `json:"activeJewels,omitempty"`
 	AnointedNodeID  string              `json:"anointedNodeId,omitempty"`
-	ExtraStartNodes []string            `json:"extraStartNodes,omitempty"`
-	RequiredSockets []string            `json:"requiredSockets,omitempty"`
-	WeaponSets      map[string][]string `json:"weaponSets,omitempty"`
-	UpdatedAt       int64               `json:"updatedAt"`
+	ExtraStartNodes    []string            `json:"extraStartNodes,omitempty"`
+	RequiredSockets    []string            `json:"requiredSockets,omitempty"`
+	WeaponSets         map[string][]string `json:"weaponSets,omitempty"`
+	WeaponSetPreferred map[string][]string `json:"weaponSetPreferred,omitempty"`
+	UpdatedAt          int64               `json:"updatedAt"`
 }
 
 type Preferences struct {
@@ -249,6 +250,7 @@ type sharePayload struct {
 	ES  []string            `json:"es,omitempty"`
 	RS  []string            `json:"rs,omitempty"`
 	WS  map[string][]string `json:"ws,omitempty"`
+	WSP map[string][]string `json:"wsp,omitempty"`
 }
 
 func EncodePlanCode(pl Plan) (string, error) {
@@ -269,6 +271,7 @@ func EncodePlanCode(pl Plan) (string, error) {
 		ES:  pl.ExtraStartNodes,
 		RS:  pl.RequiredSockets,
 		WS:  pl.WeaponSets,
+		WSP: pl.WeaponSetPreferred,
 	}
 	raw, err := json.Marshal(sp)
 	if err != nil {
@@ -342,8 +345,9 @@ func DecodePlanCode(code string) (Plan, error) {
 		Choices:         sp.Ch,
 		ActiveJewels:    sp.Jw,
 		AnointedNodeID:  sp.An,
-		ExtraStartNodes: sp.ES,
-		RequiredSockets: sp.RS,
-		WeaponSets:      sp.WS,
+		ExtraStartNodes:    sp.ES,
+		RequiredSockets:    sp.RS,
+		WeaponSets:         sp.WS,
+		WeaponSetPreferred: sp.WSP,
 	}, nil
 }

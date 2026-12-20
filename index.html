@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PoE2 1.0 角色天赋最优路线求解器 v15</title>
+  <title>PoE2 1.0 角色天赋最优路线求解器 v16</title>
   <link rel="icon" href="data:,">
   <style>
 :root,
@@ -1032,7 +1032,10 @@ html, body {
   overflow-y: auto;
 }
 
-.preferred-popover,
+.preferred-popover {
+  width: 376px;
+  max-width: 92vw;
+}
 .results-popover {
   width: 320px;
 }
@@ -3069,6 +3072,95 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 
+/* ==================== v16: Per-Weapon-Set Preferred ★ UI & Group Badges ==================== */
+.preferred-btn.ws-pref-1 { border-color: rgba(248, 113, 113, 0.75); color: #fecaca; background: rgba(248, 113, 113, 0.14); }
+.preferred-btn.ws-pref-2 { border-color: rgba(52, 211, 153, 0.75); color: #a7f3d0; background: rgba(52, 211, 153, 0.14); }
+.preferred-btn.ws-pref-3 { border-color: rgba(96, 165, 250, 0.75); color: #bfdbfe; background: rgba(96, 165, 250, 0.14); }
+
+.ws-pref-star {
+  margin-left: 2px;
+  font-size: 10.5px;
+  opacity: 0.92;
+}
+.pref-target-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 6px 6px 4px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.pref-target-pills {
+  display: inline-flex;
+  gap: 3px;
+}
+.pref-mode-pill {
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pref-mode-pill:hover { border-color: var(--border-strong); color: var(--text-main); }
+.pref-mode-pill.active.pm-main { border-color: var(--gold); background: var(--gold-bg-soft); color: var(--gold); }
+.pref-mode-pill.active.pm-1 { border-color: #f87171; background: rgba(248, 113, 113, 0.2); color: #fecaca; }
+.pref-mode-pill.active.pm-2 { border-color: #34d399; background: rgba(52, 211, 153, 0.2); color: #a7f3d0; }
+.pref-mode-pill.active.pm-3 { border-color: #60a5fa; background: rgba(96, 165, 250, 0.2); color: #bfdbfe; }
+.pref-mode-pill.locked { opacity: 0.45; cursor: not-allowed; }
+
+.pref-group-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 6px 3px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  margin-top: 2px;
+}
+.pref-group-hdr:first-child { border-top: none; margin-top: 0; }
+.pref-move-pills {
+  display: inline-flex;
+  gap: 2px;
+  margin-right: 2px;
+}
+.pref-mv-btn {
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1.3;
+}
+.pref-mv-btn:hover { border-color: var(--border-strong); color: var(--text-main); }
+.pref-mv-btn.cur-main { border-color: var(--gold); color: var(--gold); background: var(--gold-bg-soft); }
+.pref-mv-btn.cur-1 { border-color: #f87171; color: #fecaca; background: rgba(248, 113, 113, 0.2); }
+.pref-mv-btn.cur-2 { border-color: #34d399; color: #a7f3d0; background: rgba(52, 211, 153, 0.2); }
+.pref-mv-btn.cur-3 { border-color: #60a5fa; color: #bfdbfe; background: rgba(96, 165, 250, 0.2); }
+
+.mini-icon-btn.star-ws-1 { color: #f87171 !important; border-color: rgba(248, 113, 113, 0.55) !important; }
+.mini-icon-btn.star-ws-2 { color: #34d399 !important; border-color: rgba(52, 211, 153, 0.55) !important; }
+.mini-icon-btn.star-ws-3 { color: #60a5fa !important; border-color: rgba(96, 165, 250, 0.55) !important; }
+
+.effects-ws-banner {
+  margin: 4px 6px 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.35;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-muted);
+}
+
 </style>
 </head>
 <body>
@@ -3249,10 +3341,12 @@ html, body {
                   <div class="pop-header-row">
                     <span id="lblPrefPopTitle">偏爱的天赋</span>
                     <div class="pop-header-btns">
-                      <button type="button" class="text-link-btn" id="btnReplanOnlyPref" title="清空非偏爱加点并仅围绕偏爱节点求解全局最优树">仅按偏爱重算</button>
+                      <button type="button" class="text-link-btn" id="btnExtractPreferred" title="将当前主树与武器组 I/II/III 已点亮的核心/基石/珠宝孔一键提取为对应组的 ★ 偏爱">提取已点</button>
+                      <button type="button" class="text-link-btn" id="btnReplanOnlyPref" title="清空非偏爱加点并围绕主树与各武器组偏爱联合求解全局最优路线">仅按偏爱重算</button>
                       <button type="button" class="text-link-btn danger" id="btnClearPreferred">清空偏爱</button>
                     </div>
                   </div>
+                  <div id="prefTargetModeBar" class="pref-target-mode-bar"></div>
                   <div id="preferredList" class="pop-scroll-list"></div>
                 </div>
               </div>
@@ -3764,7 +3858,7 @@ html, body {
         <div class="settings-group">
           <div class="settings-group-title" id="lblSetAbout">关于与 1.0 数据校验</div>
           <div class="about-box">
-            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v15.0.0</span></div>
+            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v16.0.0</span></div>
             <div class="muted-small" id="lblAboutDesc">基于流放之路2 1.0.0c（瓦爾克拉斯征服者 / Conquerors of Wraeclast）正式版最新角色天赋数据构建：主树 4,476 节点、连通珠宝孔 60 个（S01–S60）、基石天赋 38 个、已按 1.0.0c 补丁移除宏偉巨劍（#58815⇄#37084）跳点漏洞连线、完整支持全图合法跳点机制（虛實交織 805 中圈、道路探求者 / 人格分裂跨职业第二起点、從無到有、受控的蛻變 8 环）、条件与隐藏天赋全量收录、可涂油核心天赋 960 个、已开放升华岛 27 座；范围珠宝半径已按 1.0 补丁全局 -30% 与 PoB2 世界坐标 ×1.2 精确校准。</div>
             <div class="about-actions">
               <button type="button" id="btnSettingsOpenDir" class="ctrl-btn small">打开本地数据目录</button>
@@ -4413,9 +4507,10 @@ html, body {
 </script>
   <script>
 /* module: js/pob_codec.js */
-/* PoE2 Passive Solver — Modular PoB2 / pobb.in Bidirectional Codec (v15)
+/* PoE2 Passive Solver — Modular PoB2 / pobb.in Bidirectional Codec (v16)
  * Works 100% offline in modern browsers via native DecompressionStream/CompressionStream("deflate"),
  * and seamlessly delegates to Go backend ImportPoB/ExportPoB when running in desktop EXE.
+ * Supports official PoB2 1.0 <WeaponSet1/2/3 nodes="..."/> child elements as well as legacy attributes.
  */
 (function (global) {
   "use strict";
@@ -4425,7 +4520,7 @@ html, body {
   function isPoBInput(raw) {
     const s = String(raw || "").trim();
     if (!s) return false;
-    if (/^POE2P[12]:/i.test(s) || s.includes("#share=")) return false;
+    if (/^POE2[PJ][12]:/i.test(s) || s.includes("#share=")) return false;
     if (POBBIN_RE.test(s)) return true;
     if (s.startsWith("<PathOfBuilding") || s.startsWith("<?xml")) return true;
     return s.length >= 24 && /^[A-Za-z0-9+/_=\-\s]+$/.test(s);
@@ -4493,9 +4588,14 @@ html, body {
     if (doc.querySelector("parsererror")) {
       throw new Error("PoB XML 格式解析失败。");
     }
-    const buildEl = doc.querySelector("PathOfBuilding > Build");
-    const treeEl = doc.querySelector("PathOfBuilding > Tree");
-    const specs = treeEl ? Array.from(treeEl.querySelectorAll("Spec")) : [];
+    const rootEl = doc.documentElement;
+    const buildEl =
+      doc.querySelector("PathOfBuilding2 > Build, PathOfBuilding > Build") ||
+      (rootEl ? Array.from(rootEl.children).find((el) => el.tagName === "Build") : null);
+    const treeEl =
+      doc.querySelector("PathOfBuilding2 > Tree, PathOfBuilding > Tree") ||
+      (rootEl ? Array.from(rootEl.children).find((el) => el.tagName === "Tree") : null);
+    const specs = treeEl ? Array.from(treeEl.children).filter((el) => el.tagName === "Spec") : [];
     if (specs.length === 0) {
       throw new Error("PoB 代码中未找到 <Tree><Spec> 天赋树配置。");
     }
@@ -4516,10 +4616,22 @@ html, body {
         : "PoB 导入方案");
 
     const weaponSets = {};
+    const wsMembership = new Set();
     for (const k of ["1", "2", "3"]) {
-      const list = parseCSVNodes(spec.getAttribute(`weaponSet${k}`));
-      if (list.length > 0) weaponSets[k] = list;
+      const childEl = spec.querySelector(`WeaponSet${k}`);
+      const childCsv = childEl ? childEl.getAttribute("nodes") || "" : "";
+      const attrCsv = spec.getAttribute(`weaponSet${k}`) || "";
+      const merged = parseCSVNodes([childCsv, attrCsv].filter(Boolean).join(","));
+      if (merged.length > 0) {
+        weaponSets[k] = merged;
+        for (const id of merged) wsMembership.add(id);
+      }
     }
+
+    // Official PoB2 includes all WeaponSet1/2/3 node IDs inside <Spec nodes="..."> too.
+    // Subtract them so `nodes` holds shared main + ascendancy passives cleanly.
+    const rawNodes = parseCSVNodes(spec.getAttribute("nodes"));
+    const sharedNodes = rawNodes.filter((id) => !wsMembership.has(id));
 
     return {
       buildName,
@@ -4527,7 +4639,7 @@ html, body {
       ascendClassId,
       className,
       ascendName,
-      nodes: parseCSVNodes(spec.getAttribute("nodes")),
+      nodes: sharedNodes,
       weaponSets: Object.keys(weaponSets).length > 0 ? weaponSets : undefined,
       treeVersion: spec.getAttribute("treeVersion") || "",
     };
@@ -4555,20 +4667,25 @@ html, body {
   }
 
   async function encodePoBInBrowser(req) {
-    const nodes = Array.from(new Set(req.nodes || [])).sort();
-    const wsAttrs = [];
+    const nodeSet = new Set((req.nodes || []).map((x) => String(x).trim()).filter(Boolean));
+    const wsChildren = [];
     for (const k of ["1", "2", "3"]) {
-      const list = (req.weaponSets && req.weaponSets[k]) || [];
+      const list = ((req.weaponSets && req.weaponSets[k]) || []).map((x) => String(x).trim()).filter(Boolean);
       if (list.length > 0) {
-        wsAttrs.push(` weaponSet${k}="${Array.from(new Set(list)).sort().join(",")}"`);
+        const uniq = Array.from(new Set(list)).sort();
+        for (const id of uniq) nodeSet.add(id);
+        wsChildren.push(`<WeaponSet${k} nodes="${uniq.join(",")}"/>`);
       }
     }
+    const nodes = Array.from(nodeSet).sort();
+    const specHeader = `<Spec title="${escXML(req.buildName || "PoE2 Passive Solver")}" treeVersion="1_0" classId="${req.classId || 0}" ascendClassId="${req.ascendClassId || 0}" nodes="${nodes.join(",")}"`;
+    const specXml = wsChildren.length > 0 ? `${specHeader}>${wsChildren.join("")}</Spec>` : `${specHeader}/>`;
     const xml =
       `<?xml version="1.0" encoding="UTF-8"?>\n` +
-      `<PathOfBuilding>` +
-      `<Build level="100" className="${escXML(req.className || "Ranger")}" ascendClassName="${escXML(req.ascendName || "None")}"/>` +
-      `<Tree activeSpec="1"><Spec title="${escXML(req.buildName || "PoE2 Passive Solver")}" treeVersion="0_5" classId="${req.classId || 0}" ascendClassId="${req.ascendClassId || 0}" nodes="${nodes.join(",")}"${wsAttrs.join("")}/></Tree>` +
-      `</PathOfBuilding>`;
+      `<PathOfBuilding2>` +
+      `<Build level="100" targetVersion="0_1" className="${escXML(req.className || "Ranger")}" ascendClassName="${escXML(req.ascendName || "None")}"/>` +
+      `<Tree activeSpec="1">${specXml}</Tree>` +
+      `</PathOfBuilding2>`;
     const comp = await zlibDeflate(xml);
     return bytesToB64Url(comp);
   }
@@ -4583,13 +4700,17 @@ html, body {
 </script>
   <script>
 /* module: js/weapon_sets.js */
-/* PoE2 Passive Solver — Weapon Set I / II / III Planner Module (v15)
- * Official PoE2 1.0 rules verified against tree_1_0.json:
+/* PoE2 Passive Solver — Weapon Set I / II / III Per-Set Preferred & Joint Route Planner Module (v16)
+ * Official PoE2 1.0 rules verified against tree_1_0.json & official PoB2 PassiveSpec.lua:
  *  - Default all classes: 2 Weapon Sets (I / II), budget 24 passive points
  *  - Duelist · 萬兵之主 (Master at Arms, Duelist1) · 多重大師 (#50042, Manifold Master):
  *      unlocks Weapon Set III (3 sets total) + 6 pts -> 30 weapon set points!
  *  - Mercenary · 女巫獵人 (Witchhunter, Mercenary2) · 武器大師 (#8272, Weapon Master):
  *      +100 weapon set points -> 124 weapon set points (2 sets I / II).
+ *  - Global-only passives (Keystones & Jewel Sockets) CANNOT be allocated with weapon-set points
+ *    and MUST reside on Shared Main Tree (allocMode = 0).
+ *  - Every passive node belongs to at most ONE group across {Main, Set I, Set II, Set III};
+ *    total character points spent = |Main| + max(|Set I|, |Set II|, |Set III|).
  */
 (function (global) {
   "use strict";
@@ -4599,15 +4720,20 @@ html, body {
   const BASE_BUDGET = 24;
 
   const SET_META = {
-    "1": { key: "1", label: "組 I", short: "I", color: "#f87171", glow: "rgba(248, 113, 113, 0.55)" },
-    "2": { key: "2", label: "組 II", short: "II", color: "#34d399", glow: "rgba(52, 211, 153, 0.55)" },
-    "3": { key: "3", label: "組 III", short: "III", color: "#60a5fa", glow: "rgba(96, 165, 250, 0.55)" },
+    "1": { key: "1", label: "組 I", fullLabel: "武器組 I", short: "I", color: "#f87171", border: "#fca5a5", glow: "rgba(248, 113, 113, 0.55)" },
+    "2": { key: "2", label: "組 II", fullLabel: "武器組 II", short: "II", color: "#34d399", border: "#6ee7b7", glow: "rgba(52, 211, 153, 0.55)" },
+    "3": { key: "3", label: "組 III", fullLabel: "武器組 III", short: "III", color: "#60a5fa", border: "#93c5fd", glow: "rgba(96, 165, 250, 0.55)" },
   };
 
+  function isGlobalOnlyKind(kind) {
+    return kind === "keystone" || kind === "jewel";
+  }
+
   function getCapabilities(plan) {
-    const ascSet = new Set((plan && plan.ascAllocated) || []);
-    const hasManifoldMaster = plan && plan.ascId === "Duelist1" && ascSet.has(MANIFOLD_MASTER_ID);
-    const hasWeaponMaster = plan && plan.ascId === "Mercenary2" && ascSet.has(WEAPON_MASTER_ID);
+    const ascList = plan && plan.ascAllocated instanceof Set ? Array.from(plan.ascAllocated) : (plan && plan.ascAllocated) || [];
+    const ascSet = new Set(ascList.map(String));
+    const hasManifoldMaster = !!(plan && plan.ascId === "Duelist1" && ascSet.has(MANIFOLD_MASTER_ID));
+    const hasWeaponMaster = !!(plan && plan.ascId === "Mercenary2" && ascSet.has(WEAPON_MASTER_ID));
     const maxSets = hasManifoldMaster ? 3 : 2;
     let budget = BASE_BUDGET;
     if (hasManifoldMaster) budget += 6;
@@ -4625,19 +4751,91 @@ html, body {
     return plan.weaponSets;
   }
 
+  function ensureWeaponSetPreferredMap(plan) {
+    if (!plan.weaponSetPreferred || typeof plan.weaponSetPreferred !== "object") {
+      plan.weaponSetPreferred = { "1": [], "2": [], "3": [] };
+    }
+    for (const k of ["1", "2", "3"]) {
+      if (plan.weaponSetPreferred[k] instanceof Set) {
+        plan.weaponSetPreferred[k] = Array.from(plan.weaponSetPreferred[k]);
+      } else if (!Array.isArray(plan.weaponSetPreferred[k])) {
+        plan.weaponSetPreferred[k] = [];
+      }
+    }
+    return plan.weaponSetPreferred;
+  }
+
+  // Returns "" (not preferred), "main" (shared main preferred), or "1" | "2" | "3"
+  function getNodePreferredGroup(plan, nid) {
+    if (!plan || !nid) return "";
+    const s = String(nid);
+    if (plan.preferred instanceof Set ? plan.preferred.has(s) : Array.isArray(plan.preferred) && plan.preferred.includes(s)) {
+      return "main";
+    }
+    const wsp = plan.weaponSetPreferred;
+    if (wsp) {
+      for (const k of ["1", "2", "3"]) {
+        if (Array.isArray(wsp[k]) && wsp[k].includes(s)) return k;
+      }
+    }
+    return "";
+  }
+
+  function getPreferredCounts(plan) {
+    const main = plan && plan.preferred instanceof Set ? plan.preferred.size : ((plan && plan.preferred) || []).length;
+    const wsp = (plan && plan.weaponSetPreferred) || {};
+    const p1 = Array.isArray(wsp["1"]) ? wsp["1"].length : 0;
+    const p2 = Array.isArray(wsp["2"]) ? wsp["2"].length : 0;
+    const p3 = Array.isArray(wsp["3"]) ? wsp["3"].length : 0;
+    return {
+      main,
+      p1,
+      p2,
+      p3,
+      wsTotal: p1 + p2 + p3,
+      total: main + p1 + p2 + p3,
+    };
+  }
+
+  // Sets or moves `nid` to `targetGroup` ("" to remove, "main", "1", "2", "3"), enforcing mutual exclusivity.
+  function setNodePreferredGroup(plan, nid, targetGroup) {
+    const s = String(nid);
+    if (plan.preferred instanceof Set) {
+      plan.preferred.delete(s);
+    } else if (Array.isArray(plan.preferred)) {
+      plan.preferred = plan.preferred.filter((x) => x !== s);
+    }
+    const wsp = ensureWeaponSetPreferredMap(plan);
+    for (const k of ["1", "2", "3"]) {
+      wsp[k] = wsp[k].filter((x) => x !== s);
+    }
+    if (targetGroup === "main") {
+      if (plan.preferred instanceof Set) plan.preferred.add(s);
+      else plan.preferred.push(s);
+    } else if (targetGroup === "1" || targetGroup === "2" || targetGroup === "3") {
+      wsp[targetGroup].push(s);
+    }
+  }
+
   function getSummary(plan) {
     const caps = getCapabilities(plan);
     const ws = ensureWeaponSetsMap(plan);
+    const prefCounts = getPreferredCounts(plan);
     const s1 = ws["1"].length;
     const s2 = ws["2"].length;
     const s3 = caps.maxSets >= 3 ? ws["3"].length : 0;
-    const mainPts = (plan.allocated || []).length;
+    const mainPts = plan.allocated instanceof Set ? plan.allocated.size : (plan.allocated || []).length;
     const maxSetPts = Math.max(s1, s2, s3);
     return {
       mainPts,
       s1,
       s2,
       s3,
+      pMain: prefCounts.main,
+      p1: prefCounts.p1,
+      p2: prefCounts.p2,
+      p3: prefCounts.p3,
+      prefTotal: prefCounts.total,
       maxSetPts,
       totalEffectivePts: mainPts + maxSetPts,
       budget: caps.budget,
@@ -4657,9 +4855,13 @@ html, body {
   }
 
   function shortestPathInSet(setKey, targetId, ctx) {
-    const { plan, rootSet, adj, allowNode, isCondOk } = ctx;
+    const { plan, tree, rootSet, adj, allowNode, isCondOk } = ctx;
+    const targetNode = tree && tree.nodes && tree.nodes[targetId];
+    if (targetNode && isGlobalOnlyKind(targetNode.kind)) return null;
+
     const ws = ensureWeaponSetsMap(plan);
-    const mainSet = new Set([...rootSet, ...(plan.allocated || [])]);
+    const allocArr = plan.allocated instanceof Set ? Array.from(plan.allocated) : plan.allocated || [];
+    const mainSet = new Set([...rootSet, ...allocArr]);
     const ownSet = new Set(ws[setKey] || []);
     const otherExclusive = new Set();
     for (const k of ["1", "2", "3"]) {
@@ -4670,6 +4872,7 @@ html, body {
     if (mainSet.has(targetId) || ownSet.has(targetId)) return [];
     if (otherExclusive.has(targetId)) return null;
 
+    const activeCondSet = new Set([...mainSet, ...ownSet]);
     const base = new Set([...mainSet, ...ownSet]);
     const dist = new Map();
     const prev = new Map();
@@ -4687,7 +4890,10 @@ html, body {
       }
       const du = dist.get(u);
       for (const v of adj.get(u) || []) {
-        if (dist.has(v) || otherExclusive.has(v) || !allowNode(v) || !isCondOk(v)) continue;
+        if (dist.has(v) || otherExclusive.has(v) || !allowNode(v)) continue;
+        const nv = tree && tree.nodes && tree.nodes[v];
+        if (nv && isGlobalOnlyKind(nv.kind) && !mainSet.has(v)) continue;
+        if (isCondOk && !isCondOk(v, activeCondSet)) continue;
         dist.set(v, du + 1);
         prev.set(v, u);
         q.push(v);
@@ -4706,7 +4912,8 @@ html, body {
 
   function pruneDisconnectedInSet(setKey, plan, rootSet, adj) {
     const ws = ensureWeaponSetsMap(plan);
-    const mainSet = new Set([...rootSet, ...(plan.allocated || [])]);
+    const allocArr = plan.allocated instanceof Set ? Array.from(plan.allocated) : plan.allocated || [];
+    const mainSet = new Set([...rootSet, ...allocArr]);
     const ownSet = new Set(ws[setKey] || []);
     const vis = new Set(mainSet);
     const q = Array.from(mainSet);
@@ -4722,31 +4929,1143 @@ html, body {
     ws[setKey] = ws[setKey].filter((id) => vis.has(id) && !mainSet.has(id));
   }
 
+  function hasWeaponSetTargets(req) {
+    const wsp = req && req.weaponSetPreferred;
+    const ws = req && req.weaponSets;
+    for (const k of ["1", "2", "3"]) {
+      if (wsp && Array.isArray(wsp[k]) && wsp[k].some(Boolean)) return true;
+      if (req && req.keepAllocated && ws && Array.isArray(ws[k]) && ws[k].some(Boolean)) return true;
+    }
+    return false;
+  }
+
+  function permutations(keys) {
+    if (keys.length <= 1) return [keys.slice()];
+    if (keys.length === 2) return [[keys[0], keys[1]], [keys[1], keys[0]]];
+    const [a, b, c] = keys;
+    return [
+      [a, b, c], [a, c, b],
+      [b, a, c], [b, c, a],
+      [c, a, b], [c, b, a],
+    ];
+  }
+
+  function popcount4(m) {
+    let c = 0;
+    let x = m;
+    while (x) {
+      c += x & 1;
+      x >>= 1;
+    }
+    return c;
+  }
+
+  function scoreBetter(a, b) {
+    if (a.overflow !== b.overflow) return a.overflow < b.overflow;
+    if (a.effectivePts !== b.effectivePts) return a.effectivePts < b.effectivePts;
+    if (a.totalAlloc !== b.totalAlloc) return a.totalAlloc < b.totalAlloc;
+    if (a.sumSetPts !== b.sumSetPts) return a.sumSetPts < b.sumSetPts;
+    return a.geoTie < b.geoTie;
+  }
+
+  // Joint Multi-Weapon-Set Steiner Route Optimizer in Browser (100% offline parity with Go weapon_sets.go!)
+  function solveWeaponSetsInBrowser(req, solverCtx) {
+    const t0 = performance.now();
+    if (req.mode === "max_jewels") {
+      const baseReq = Object.assign({}, req, { mode: "min_points", keepAllocated: false });
+      const baseOut = solveWeaponSetsCoreJS(baseReq, solverCtx);
+      const baseRes = baseOut.res;
+      const lockedExcl = baseOut.lockedExclusive;
+      const pointCap = Number(req.pointCap) || solverCtx.tree.maxPoints || 123;
+      const mainCap = Math.max(baseRes.totalPoints, pointCap - (baseRes.maxWeaponSetPoints || 0));
+
+      const wsUnion = new Set();
+      for (const k of ["1", "2", "3"]) {
+        for (const id of (baseRes.weaponSets && baseRes.weaponSets[k]) || []) wsUnion.add(id);
+      }
+      const anchorSet = new Set(req.preferred || []);
+      for (const id of baseRes.allocated || []) {
+        const nd = solverCtx.tree.nodes[id];
+        if (nd && isGlobalOnlyKind(nd.kind)) {
+          anchorSet.add(id);
+          continue;
+        }
+        for (const nb of solverCtx.adj.get(id) || []) {
+          if (wsUnion.has(nb)) {
+            anchorSet.add(id);
+            break;
+          }
+        }
+      }
+      try {
+        const jRes = solverCtx.solveMaxJewels({
+          classId: req.classId,
+          extraStartNodes: req.extraStartNodes,
+          allowOracle: req.allowOracle,
+          keepAllocated: false,
+          allocated: baseRes.allocated,
+          preferred: Array.from(anchorSet).sort(),
+          remoteAllocated: req.remoteAllocated,
+          remoteEligible: req.remoteEligible,
+          requiredSockets: req.requiredSockets,
+          mode: "max_jewels",
+          maxExtraPerJewel: req.maxExtraPerJewel,
+          pointCap: mainCap,
+          variation: req.variation,
+        });
+        if (jRes && !(jRes.allocated || []).some((a) => lockedExcl.has(a))) {
+          const rerouteReq = Object.assign({}, req, {
+            mode: "min_points",
+            keepAllocated: true,
+            allocated: jRes.allocated,
+            remoteAllocated: jRes.remoteAllocated,
+            weaponSets: undefined,
+          });
+          const rerouted = solveWeaponSetsCoreJS(rerouteReq, solverCtx).res;
+          if (rerouted.effectivePoints <= pointCap) {
+            const baseJewels = new Set(
+              (baseRes.allocated || []).filter((id) => {
+                const n = solverCtx.tree.nodes[id];
+                return n && n.kind === "jewel" && !n.refOnly;
+              })
+            );
+            const gained = (rerouted.allocated || [])
+              .filter((id) => {
+                const n = solverCtx.tree.nodes[id];
+                return n && n.kind === "jewel" && !n.refOnly && !baseJewels.has(id);
+              })
+              .sort();
+            rerouted.mode = "max_jewels";
+            rerouted.baselinePoints = baseRes.totalPoints;
+            rerouted.baselineJewels = baseJewels.size;
+            rerouted.gainedJewels = gained;
+            rerouted.addedPoints = rerouted.effectivePoints - baseRes.effectivePoints;
+            rerouted.elapsedMs = Math.max(1, Math.round(performance.now() - t0));
+            return rerouted;
+          }
+        }
+      } catch (_) {}
+      baseRes.mode = "max_jewels";
+      baseRes.elapsedMs = Math.max(1, Math.round(performance.now() - t0));
+      return baseRes;
+    }
+
+    return solveWeaponSetsCoreJS(req, solverCtx).res;
+  }
+
+  function solveWeaponSetsCoreJS(req, solverCtx) {
+    const t0 = performance.now();
+    const { tree, adj, classById, startNodeSet, edgeGeoTie, solveCore } = solverCtx;
+    const cls = classById.get(req.classId);
+    if (!cls) throw new Error("Invalid class");
+    const sNode = cls.startNode;
+    const rootSet = new Set([sNode, ...(req.extraStartNodes || []).filter((es) => startNodeSet.has(es))]);
+
+    const allowNode = (nid) => {
+      const n = tree.nodes[nid];
+      if (!n || n.refOnly) return false;
+      if (!rootSet.has(nid) && startNodeSet.has(nid)) return false;
+      if (n.oracle && !req.allowOracle) return false;
+      return true;
+    };
+
+    let maxSets = Number(req.maxWeaponSets) || 0;
+    if (maxSets <= 0) {
+      const has3 =
+        (req.weaponSetPreferred && Array.isArray(req.weaponSetPreferred["3"]) && req.weaponSetPreferred["3"].length > 0) ||
+        (req.keepAllocated && req.weaponSets && Array.isArray(req.weaponSets["3"]) && req.weaponSets["3"].length > 0);
+      maxSets = has3 ? 3 : 2;
+    }
+    if (maxSets > 3) maxSets = 3;
+    let budget = Number(req.weaponSetBudget) || 0;
+    if (budget <= 0) budget = maxSets >= 3 ? 30 : 24;
+    const allowedSetKeys = maxSets >= 3 ? ["1", "2", "3"] : ["1", "2"];
+
+    // 1. Normalize Main Preferred vs Per-Set Preferred
+    const mainPref = new Set();
+    for (const p of req.preferred || []) {
+      const s = String(p);
+      if (rootSet.has(s)) continue;
+      if (!allowNode(s)) throw new Error("有偏爱天赋无法连接到起点，原加点保持不变。");
+      mainPref.add(s);
+    }
+    for (const rs of req.requiredSockets || []) {
+      const s = String(rs);
+      if (!rootSet.has(s) && allowNode(s)) mainPref.add(s);
+    }
+
+    const wsClaimCount = new Map();
+    const wsRaw = { "1": new Set(), "2": new Set(), "3": new Set() };
+    for (const k of allowedSetKeys) {
+      for (const rawId of (req.weaponSetPreferred && req.weaponSetPreferred[k]) || []) {
+        const s = String(rawId || "");
+        if (!s || rootSet.has(s)) continue;
+        if (!allowNode(s)) throw new Error("有武器组偏爱天赋无法连接到起点，原加点保持不变。");
+        if (!wsRaw[k].has(s)) {
+          wsRaw[k].add(s);
+          wsClaimCount.set(s, (wsClaimCount.get(s) || 0) + 1);
+        }
+      }
+    }
+
+    const setPref = { "1": new Set(), "2": new Set(), "3": new Set() };
+    const lockedExclusive = new Map(); // nid -> setKey
+    for (const k of allowedSetKeys) {
+      for (const id of wsRaw[k]) {
+        const nd = tree.nodes[id];
+        if (mainPref.has(id) || (nd && isGlobalOnlyKind(nd.kind)) || (wsClaimCount.get(id) || 0) >= 2) {
+          mainPref.add(id);
+          continue;
+        }
+        setPref[k].add(id);
+        lockedExclusive.set(id, k);
+      }
+    }
+
+    const expandMainCond = () => {
+      const q = Array.from(mainPref);
+      for (let h = 0; h < q.length; h++) {
+        const nd = tree.nodes[q[h]];
+        if (nd && nd.unlock && !nd.unlock.asc && Array.isArray(nd.unlock.nodes)) {
+          for (const rawG of nd.unlock.nodes) {
+            const g = String(rawG);
+            if (rootSet.has(g) || mainPref.has(g)) continue;
+            if (!allowNode(g)) throw new Error("条件隐藏天赋前置无法连通：" + g);
+            mainPref.add(g);
+            q.push(g);
+          }
+        }
+      }
+      for (const id of mainPref) {
+        const pk = lockedExclusive.get(id);
+        if (pk) {
+          setPref[pk].delete(id);
+          lockedExclusive.delete(id);
+        }
+      }
+    };
+    expandMainCond();
+
+    for (const k of allowedSetKeys) {
+      const q = Array.from(setPref[k]);
+      for (let h = 0; h < q.length; h++) {
+        const nd = tree.nodes[q[h]];
+        if (!nd || !nd.unlock || nd.unlock.asc || !Array.isArray(nd.unlock.nodes)) continue;
+        for (const rawG of nd.unlock.nodes) {
+          const g = String(rawG);
+          if (rootSet.has(g) || mainPref.has(g) || setPref[k].has(g)) continue;
+          if (!allowNode(g)) throw new Error("武器组条件隐藏天赋前置无法连通：" + g);
+          const otherK = lockedExclusive.get(g);
+          const gNode = tree.nodes[g];
+          if ((otherK && otherK !== k) || (gNode && isGlobalOnlyKind(gNode.kind))) {
+            if (otherK) {
+              setPref[otherK].delete(g);
+              lockedExclusive.delete(g);
+            }
+            mainPref.add(g);
+            expandMainCond();
+            continue;
+          }
+          setPref[k].add(g);
+          lockedExclusive.set(g, k);
+          q.push(g);
+        }
+      }
+    }
+
+    const keepMain = new Set();
+    const keepWS = { "1": new Set(), "2": new Set(), "3": new Set() };
+    let initialEffective = 0;
+    if (req.keepAllocated) {
+      for (const rawA of req.allocated || []) {
+        const a = String(rawA);
+        if (!rootSet.has(a) && allowNode(a)) {
+          keepMain.add(a);
+          const pk = lockedExclusive.get(a);
+          if (pk) {
+            setPref[pk].delete(a);
+            lockedExclusive.delete(a);
+            mainPref.add(a);
+          }
+        }
+      }
+      for (const rawR of req.remoteAllocated || []) {
+        const r = String(rawR);
+        if (!rootSet.has(r) && allowNode(r)) keepMain.add(r);
+      }
+      const claimedKeep = new Map();
+      let initMaxWS = 0;
+      for (const k of allowedSetKeys) {
+        for (const rawId of (req.weaponSets && req.weaponSets[k]) || []) {
+          const id = String(rawId || "");
+          const nd = tree.nodes[id];
+          if (!id || rootSet.has(id) || keepMain.has(id) || mainPref.has(id) || (nd && isGlobalOnlyKind(nd.kind))) continue;
+          if (!allowNode(id)) continue;
+          const exK = lockedExclusive.get(id);
+          if (exK && exK !== k) continue;
+          const prevK = claimedKeep.get(id);
+          if (prevK && prevK !== k) continue;
+          claimedKeep.set(id, k);
+          keepWS[k].add(id);
+        }
+        if (keepWS[k].size > initMaxWS) initMaxWS = keepWS[k].size;
+      }
+      initialEffective = keepMain.size + initMaxWS;
+    }
+
+    const setTargets = { "1": new Set(), "2": new Set(), "3": new Set() };
+    const activeKeys = [];
+    for (const k of allowedSetKeys) {
+      for (const id of setPref[k]) setTargets[k].add(id);
+      for (const id of keepWS[k]) setTargets[k].add(id);
+      if (setTargets[k].size > 0) activeKeys.push(k);
+    }
+
+    if (activeKeys.length === 0) {
+      const normReq = Object.assign({}, req, { preferred: Array.from(mainPref).sort() });
+      const res = solveCore(normReq, null);
+      res.weaponSets = { "1": [], "2": [], "3": [] };
+      res.effectivePoints = res.totalPoints;
+      res.maxWeaponSetPoints = 0;
+      return { res, lockedExclusive };
+    }
+
+    const unwantedKeystones = new Set();
+    const allGlobalOnly = new Set();
+    for (const nid in tree.nodes) {
+      const n = tree.nodes[nid];
+      if (!n) continue;
+      if (isGlobalOnlyKind(n.kind)) allGlobalOnly.add(nid);
+      if (n.kind === "keystone" && !mainPref.has(nid) && !keepMain.has(nid)) unwantedKeystones.add(nid);
+    }
+
+    const connectedMainOf = (allocArr) => {
+      const allocSet = new Set(allocArr);
+      const conn = new Set(rootSet);
+      const q = Array.from(rootSet);
+      for (let h = 0; h < q.length; h++) {
+        const u = q[h];
+        for (const v of adj.get(u) || []) {
+          if (allocSet.has(v) && !conn.has(v)) {
+            conn.add(v);
+            q.push(v);
+          }
+        }
+      }
+      return conn;
+    };
+
+    const calcGeoTie = (allocArr, ws) => {
+      const active = new Set([...rootSet, ...allocArr]);
+      for (const k of ["1", "2", "3"]) {
+        for (const id of ws[k] || []) active.add(id);
+      }
+      let tie = 0;
+      for (const u of active) {
+        for (const v of adj.get(u) || []) {
+          if (u < v && active.has(v)) tie += edgeGeoTie(u, v);
+        }
+      }
+      return tie;
+    };
+
+    const scoreCandidate = (trunk, ws) => {
+      let overflow = 0;
+      let maxSet = 0;
+      let sumSet = 0;
+      for (const k of allowedSetKeys) {
+        const l = (ws[k] || []).length;
+        sumSet += l;
+        if (l > maxSet) maxSet = l;
+        if (l > budget) overflow += l - budget;
+      }
+      const mainPts = trunk.allocated.length;
+      return {
+        score: {
+          overflow,
+          effectivePts: mainPts + maxSet,
+          sumSetPts: sumSet,
+          totalAlloc: mainPts + sumSet,
+          geoTie: calcGeoTie(trunk.allocated, ws),
+        },
+        maxSet,
+      };
+    };
+
+    const solveTrunk = (extraTerms) => {
+      const terms = new Set(mainPref);
+      if (extraTerms) {
+        for (const e of extraTerms) {
+          if (!rootSet.has(e) && !lockedExclusive.has(e) && !unwantedKeystones.has(e)) terms.add(e);
+        }
+      }
+      const forbid = new Set();
+      for (const id of lockedExclusive.keys()) {
+        if (!terms.has(id) && !keepMain.has(id)) forbid.add(id);
+      }
+      for (const id of unwantedKeystones) {
+        if (!terms.has(id)) forbid.add(id);
+      }
+      const tReq = {
+        classId: req.classId,
+        extraStartNodes: req.extraStartNodes,
+        allowOracle: req.allowOracle,
+        keepAllocated: req.keepAllocated,
+        allocated: req.allocated,
+        preferred: Array.from(terms).sort(),
+        remoteAllocated: req.remoteAllocated,
+        remoteEligible: req.remoteEligible,
+        requiredSockets: req.requiredSockets,
+      };
+      let tr;
+      try {
+        tr = solveCore(tReq, forbid);
+      } catch (_) {
+        tr = solveCore(tReq, unwantedKeystones);
+      }
+      return { tr, connMain: connectedMainOf(tr.allocated) };
+    };
+
+    const solveSingleBranch = (k, connMainList, connMain, extraForbid) => {
+      const terms = [];
+      for (const t of setTargets[k]) {
+        if (!connMain.has(t)) terms.push(t);
+      }
+      if (terms.length === 0) return [];
+      terms.sort();
+
+      const forbid = new Set();
+      for (const gid of allGlobalOnly) {
+        if (!connMain.has(gid)) forbid.add(gid);
+      }
+      for (const j of allowedSetKeys) {
+        if (j === k) continue;
+        for (const id of setTargets[j]) {
+          if (!connMain.has(id)) forbid.add(id);
+        }
+      }
+      if (extraForbid) {
+        for (const id of extraForbid) {
+          if (!connMain.has(id)) forbid.add(id);
+        }
+      }
+
+      // Local neighborhood bounding around connMain -> terms keeps Dreyfus-Wagner exact DP under ~8ms!
+      const dMain = new Map();
+      const bq = Array.from(connMain).sort();
+      for (const m of bq) dMain.set(m, 0);
+      for (let h = 0; h < bq.length; h++) {
+        const u = bq[h];
+        const du = dMain.get(u);
+        for (const v of adj.get(u) || []) {
+          if (dMain.has(v) || forbid.has(v) || !allowNode(v)) continue;
+          dMain.set(v, du + 1);
+          bq.push(v);
+        }
+      }
+      let maxTermD = 0;
+      for (const t of terms) {
+        const dt = dMain.get(t);
+        if (dt === undefined) throw new Error("Unreachable weapon set target " + t);
+        if (dt > maxTermD) maxTermD = dt;
+      }
+      const hopBound = Math.max(8, maxTermD + 6);
+      const dTerm = new Map();
+      const tq = terms.slice();
+      for (const t of tq) dTerm.set(t, 0);
+      for (let h = 0; h < tq.length; h++) {
+        const u = tq[h];
+        const du = dTerm.get(u);
+        if (du >= hopBound + 2) continue;
+        for (const v of adj.get(u) || []) {
+          if (dTerm.has(v)) continue;
+          if (!connMain.has(v) && (forbid.has(v) || !allowNode(v))) continue;
+          dTerm.set(v, du + 1);
+          if (!connMain.has(v)) tq.push(v);
+        }
+      }
+      for (const nid in tree.nodes) {
+        if (connMain.has(nid) || forbid.has(nid)) continue;
+        const dm = dMain.get(nid);
+        const dt = dTerm.get(nid);
+        if (dm === undefined || dt === undefined || dm > hopBound || dt > hopBound + 2) forbid.add(nid);
+      }
+
+      const bRes = solveCore(
+        {
+          classId: req.classId,
+          extraStartNodes: req.extraStartNodes,
+          allowOracle: req.allowOracle,
+          keepAllocated: true,
+          allocated: connMainList,
+          preferred: terms,
+        },
+        forbid
+      );
+      return (bRes.allocated || []).filter((a) => !connMain.has(a) && !rootSet.has(a)).sort();
+    };
+
+    const evaluateFixedTrunkCutoff = (tr, connMain, extraTerms, cutoff) => {
+      const connMainList = Array.from(connMain).filter((id) => !rootSet.has(id)).sort();
+
+      const indep = { "1": new Set(), "2": new Set(), "3": new Set() };
+      const indepLists = { "1": [], "2": [], "3": [] };
+      let indepOK = true;
+      const collidingSet = new Set();
+      const seenNode = new Map();
+
+      for (const k of activeKeys) {
+        try {
+          const br = solveSingleBranch(k, connMainList, connMain, null);
+          indepLists[k] = br;
+          for (const id of br) {
+            indep[k].add(id);
+            const prev = seenNode.get(id);
+            if (prev && prev !== k) {
+              collidingSet.add(prev);
+              collidingSet.add(k);
+            } else {
+              seenNode.set(id, k);
+            }
+          }
+        } catch (_) {
+          indepOK = false;
+          break;
+        }
+      }
+
+      if (indepOK && collidingSet.size === 0) {
+        const { score, maxSet } = scoreCandidate(tr, indepLists);
+        return {
+          trunk: tr,
+          connMain,
+          ws: indepLists,
+          indep,
+          extraTerms: new Set(extraTerms || []),
+          score,
+          maxSetPts: maxSet,
+        };
+      }
+
+      if (indepOK && cutoff) {
+        const { score: lb } = scoreCandidate(tr, indepLists);
+        if (
+          lb.overflow > cutoff.overflow ||
+          (lb.overflow === cutoff.overflow && lb.effectivePts > cutoff.effectivePts) ||
+          (lb.overflow === cutoff.overflow && lb.effectivePts === cutoff.effectivePts && lb.totalAlloc >= cutoff.totalAlloc)
+        ) {
+          throw new Error("pruned");
+        }
+      }
+
+      let permKeys = activeKeys;
+      const fixedClaimed = new Set();
+      const fixedWS = { "1": [], "2": [], "3": [] };
+      if (indepOK && collidingSet.size > 0 && collidingSet.size < activeKeys.length) {
+        permKeys = [];
+        for (const k of activeKeys) {
+          if (collidingSet.has(k)) permKeys.push(k);
+          else {
+            fixedWS[k] = indepLists[k];
+            for (const id of indepLists[k]) fixedClaimed.add(id);
+          }
+        }
+      }
+
+      const perms = permutations(permKeys);
+      let bestWS = null;
+      let bestScore = null;
+      let bestMaxSet = 0;
+
+      for (const perm of perms) {
+        const claimed = new Set(fixedClaimed);
+        const curWS = { "1": fixedWS["1"], "2": fixedWS["2"], "3": fixedWS["3"] };
+        let okPerm = true;
+        for (let idx = 0; idx < perm.length; idx++) {
+          const k = perm[idx];
+          if (idx === 0 && fixedClaimed.size === 0 && indepOK) {
+            curWS[k] = indepLists[k];
+            for (const id of indepLists[k]) claimed.add(id);
+            continue;
+          }
+          try {
+            const br = solveSingleBranch(k, connMainList, connMain, claimed);
+            curWS[k] = br;
+            for (const id of br) claimed.add(id);
+          } catch (_) {
+            okPerm = false;
+            break;
+          }
+        }
+        if (!okPerm) continue;
+        const { score, maxSet } = scoreCandidate(tr, curWS);
+        if (!bestWS || scoreBetter(score, bestScore)) {
+          bestWS = curWS;
+          bestScore = score;
+          bestMaxSet = maxSet;
+        }
+      }
+      if (!bestWS) throw new Error("武器组偏爱节点之间路径冲突且无绕行路线。");
+      return {
+        trunk: tr,
+        connMain,
+        ws: bestWS,
+        indep,
+        extraTerms: new Set(extraTerms || []),
+        score: bestScore,
+        maxSetPts: bestMaxSet,
+      };
+    };
+
+    const evaluateFixedTrunk = (tr, connMain, extraTerms) => evaluateFixedTrunkCutoff(tr, connMain, extraTerms, null);
+
+    const evaluateTrunk = (extraTerms) => {
+      const { tr, connMain } = solveTrunk(extraTerms);
+      return evaluateFixedTrunk(tr, connMain, extraTerms);
+    };
+
+    const augmentTrunkStem = (baseCand, stemPath, cutoff) => {
+      const allocSet = new Set(baseCand.trunk.allocated);
+      const connCopy = new Set(baseCand.connMain);
+      const extraCopy = new Set(baseCand.extraTerms);
+      for (const s of stemPath) {
+        if (!rootSet.has(s)) {
+          allocSet.add(s);
+          connCopy.add(s);
+        }
+      }
+      if (stemPath.length > 0) extraCopy.add(stemPath[stemPath.length - 1]);
+      const newAlloc = Array.from(allocSet).sort();
+      const trCopy = Object.assign({}, baseCand.trunk, { allocated: newAlloc, totalPoints: newAlloc.length });
+      return evaluateFixedTrunkCutoff(trCopy, connCopy, extraCopy, cutoff || null);
+    };
+
+    const seed0 = evaluateTrunk(null);
+    let best = seed0;
+
+    // 2. Discover Macro Shared Corridor Hubs via Union Guide Tree U
+    const trunkReachDist = new Map();
+    {
+      const rq = Array.from(rootSet).sort();
+      for (const r of rq) trunkReachDist.set(r, 0);
+      for (let h = 0; h < rq.length; h++) {
+        const u = rq[h];
+        const du = trunkReachDist.get(u);
+        for (const v of adj.get(u) || []) {
+          if (trunkReachDist.has(v)) continue;
+          if (lockedExclusive.has(v) || unwantedKeystones.has(v) || !allowNode(v)) continue;
+          trunkReachDist.set(v, du + 1);
+          rq.push(v);
+        }
+      }
+    }
+
+    const unionTerms = new Set(mainPref);
+    for (const k of activeKeys) {
+      for (const t of setTargets[k]) unionTerms.add(t);
+    }
+    const sharedHubs = [];
+    try {
+      const uRes = solveCore(
+        {
+          classId: req.classId,
+          extraStartNodes: req.extraStartNodes,
+          allowOracle: req.allowOracle,
+          keepAllocated: req.keepAllocated,
+          allocated: req.allocated,
+          preferred: Array.from(unionTerms).sort(),
+          remoteAllocated: req.remoteAllocated,
+          remoteEligible: req.remoteEligible,
+          requiredSockets: req.requiredSockets,
+        },
+        unwantedKeystones
+      );
+      if (uRes) {
+        const uSet = connectedMainOf(uRes.allocated);
+        const uParent = new Map();
+        const uChildren = new Map();
+        const uOrder = Array.from(rootSet).sort();
+        for (const r of uOrder) uParent.set(r, "__ROOT__");
+        for (let h = 0; h < uOrder.length; h++) {
+          const u = uOrder[h];
+          for (const v of adj.get(u) || []) {
+            if (uSet.has(v) && !uParent.has(v)) {
+              uParent.set(v, u);
+              if (!uChildren.has(u)) uChildren.set(u, []);
+              uChildren.get(u).push(v);
+              uOrder.push(v);
+            }
+          }
+        }
+        const mask = new Map();
+        for (const u of uOrder) {
+          let m = 0;
+          if (mainPref.has(u) || keepMain.has(u)) m |= 1 << 0;
+          if (setTargets["1"].has(u)) m |= 1 << 1;
+          if (setTargets["2"].has(u)) m |= 1 << 2;
+          if (setTargets["3"].has(u)) m |= 1 << 3;
+          mask.set(u, m);
+        }
+        for (let i = uOrder.length - 1; i >= 0; i--) {
+          const u = uOrder[i];
+          const p = uParent.get(u);
+          if (p && p !== "__ROOT__") mask.set(p, (mask.get(p) || 0) | (mask.get(u) || 0));
+        }
+        for (const u of uOrder) {
+          if (rootSet.has(u) || lockedExclusive.has(u) || unwantedKeystones.has(u)) continue;
+          if (!trunkReachDist.has(u)) continue;
+          const mu = mask.get(u) || 0;
+          if (popcount4(mu) < 2 || (mu & ~1) === 0) continue;
+          let sameChildCnt = 0;
+          let wsChildCnt = 0;
+          for (const ch of uChildren.get(u) || []) {
+            const mc = mask.get(ch) || 0;
+            if ((mc & ~1) !== 0) wsChildCnt++;
+            if (mc === mu && !lockedExclusive.has(ch)) sameChildCnt++;
+          }
+          if (sameChildCnt === 0 || wsChildCnt >= 2) {
+            sharedHubs.push({ id: u, mask: mu, dist: trunkReachDist.get(u) });
+          }
+        }
+        sharedHubs.sort(
+          (a, b) =>
+            popcount4(b.mask) - popcount4(a.mask) ||
+            b.dist - a.dist ||
+            a.id.localeCompare(b.id)
+        );
+      }
+    } catch (_) {}
+
+    let seed1 = null;
+    if (sharedHubs.length > 0) {
+      const allHubSet = new Set(sharedHubs.map((h) => h.id));
+      try {
+        const s1 = evaluateTrunk(allHubSet);
+        seed1 = s1;
+        if (scoreBetter(s1.score, best.score)) best = s1;
+      } catch (_) {}
+
+      let bMask = 0;
+      ["1", "2", "3"].forEach((k, idx) => {
+        if ((seed0.ws[k] || []).length > budget) bMask |= 1 << (idx + 1);
+      });
+      if (!bMask) {
+        let maxL = -1;
+        ["1", "2", "3"].forEach((k, idx) => {
+          const l = (seed0.ws[k] || []).length;
+          if (l > maxL) {
+            maxL = l;
+            bMask = 1 << (idx + 1);
+          }
+        });
+      }
+      if (bMask) {
+        const bHubSet = new Set(sharedHubs.filter((h) => (h.mask & bMask) !== 0).map((h) => h.id));
+        if (bHubSet.size > 0 && bHubSet.size < allHubSet.size) {
+          try {
+            const s2 = evaluateTrunk(bHubSet);
+            if (scoreBetter(s2.score, best.score)) best = s2;
+          } catch (_) {}
+        }
+      }
+
+      if (seed1 && seed1.extraTerms.size > 0) {
+        const peelTrunkToKeep = (alloc, rem, keepHubs) => {
+          const remSet = new Set(rem || []);
+          const curSet = new Set(alloc);
+          let removed = true;
+          while (removed) {
+            removed = false;
+            for (const u of Array.from(curSet).sort()) {
+              const nd = tree.nodes[u];
+              if (remSet.has(u) || rootSet.has(u) || mainPref.has(u) || keepMain.has(u) || keepHubs.has(u) || (nd && isGlobalOnlyKind(nd.kind))) {
+                continue;
+              }
+              let deg = 0;
+              for (const v of adj.get(u) || []) {
+                if (rootSet.has(v) || (curSet.has(v) && !remSet.has(v))) deg++;
+              }
+              if (deg <= 1) {
+                curSet.delete(u);
+                removed = true;
+              }
+            }
+          }
+          const out = Array.from(curSet).sort();
+          return { out, conn: connectedMainOf(out) };
+        };
+
+        const curHubs = new Set(seed1.extraTerms);
+        let curCand = seed1;
+        let droppedAny = false;
+        for (let i = sharedHubs.length - 1; i >= 0; i--) {
+          const hid = sharedHubs[i].id;
+          if (!curHubs.has(hid)) continue;
+          curHubs.delete(hid);
+          try {
+            const { out, conn } = peelTrunkToKeep(curCand.trunk.allocated, curCand.trunk.remoteAllocated, curHubs);
+            const trP = Object.assign({}, curCand.trunk, { allocated: out, totalPoints: out.length });
+            const trial = evaluateFixedTrunkCutoff(trP, conn, curHubs, curCand.score);
+            if (scoreBetter(trial.score, curCand.score)) {
+              curCand = trial;
+              droppedAny = true;
+              if (scoreBetter(curCand.score, best.score)) best = curCand;
+              continue;
+            }
+          } catch (_) {}
+          curHubs.add(hid);
+        }
+        if (droppedAny) {
+          try {
+            const tightPruned = evaluateTrunk(curHubs);
+            if (scoreBetter(tightPruned.score, best.score)) best = tightPruned;
+          } catch (_) {}
+        }
+      }
+    }
+
+    const bfsStemsFromMain = (connMain, maxHop) => {
+      const dMain = new Map();
+      const pMain = new Map();
+      const bq = Array.from(connMain).sort();
+      for (const m of bq) dMain.set(m, 0);
+      for (let h = 0; h < bq.length; h++) {
+        const u = bq[h];
+        const du = dMain.get(u);
+        if (maxHop > 0 && du >= maxHop) continue;
+        for (const v of adj.get(u) || []) {
+          if (dMain.has(v)) continue;
+          if (lockedExclusive.has(v) || unwantedKeystones.has(v) || !allowNode(v)) continue;
+          dMain.set(v, du + 1);
+          pMain.set(v, u);
+          bq.push(v);
+        }
+      }
+      return { dMain, pMain };
+    };
+
+    const extractStem = (target, connMain, pMain) => {
+      const stem = [];
+      for (let cur = target; cur && !connMain.has(cur); cur = pMain.get(cur)) stem.push(cur);
+      stem.reverse();
+      return stem;
+    };
+
+    // 3. Bottom-Up Overflow Relief (ALWAYS run on seed0 when seed0 overflows!)
+    const relieveOverflow = (startCand) => {
+      let cur = startCand;
+      const maxSteps = cur.score.overflow + 18;
+      for (let step = 0; step < maxSteps && cur.score.overflow > 0; step++) {
+        let overK = "";
+        let maxExcess = 0;
+        for (const k of activeKeys) {
+          const ex = (cur.ws[k] || []).length - budget;
+          if (ex > maxExcess) {
+            maxExcess = ex;
+            overK = k;
+          }
+        }
+        if (!overK) break;
+
+        const { dMain, pMain } = bfsStemsFromMain(cur.connMain, 12);
+        const otherSetNodes = new Set();
+        for (const j of activeKeys) {
+          if (j !== overK) {
+            for (const id of cur.ws[j] || []) otherSetNodes.add(id);
+          }
+        }
+
+        const cands = [];
+        for (const v of cur.ws[overK] || []) {
+          if (lockedExclusive.has(v)) continue;
+          const d = dMain.get(v);
+          if (!d || d <= 0) continue;
+          let near = 0;
+          for (const nb of adj.get(v) || []) {
+            if (otherSetNodes.has(nb)) near += 2;
+            for (const nb2 of adj.get(nb) || []) {
+              if (otherSetNodes.has(nb2)) near++;
+            }
+          }
+          cands.push({ id: v, dist: d, nearOther: near });
+        }
+        if (cands.length === 0) break;
+        cands.sort((a, b) => a.dist - b.dist || b.nearOther - a.nearOther || a.id.localeCompare(b.id));
+        let bestStep = null;
+        for (const c of cands.slice(0, 5)) {
+          try {
+            const stem = extractStem(c.id, cur.connMain, pMain);
+            const nxt = augmentTrunkStem(cur, stem, bestStep ? bestStep.score : null);
+            if (nxt.score.overflow < cur.score.overflow || scoreBetter(nxt.score, cur.score)) {
+              if (!bestStep || scoreBetter(nxt.score, bestStep.score)) bestStep = nxt;
+            }
+          } catch (_) {}
+        }
+        if (!bestStep) break;
+        cur = bestStep;
+      }
+      return cur;
+    };
+
+    if (seed0.score.overflow > 0) {
+      const rel0 = relieveOverflow(seed0);
+      if (scoreBetter(rel0.score, best.score)) best = rel0;
+    }
+    if (best.score.overflow > 0) {
+      const relB = relieveOverflow(best);
+      if (scoreBetter(relB.score, best.score)) best = relB;
+    }
+
+    // 4. Fast Collision / Hub Promotion Polish
+    {
+      let cur = best;
+      for (let round = 0; round < 8; round++) {
+        const { dMain, pMain } = bfsStemsFromMain(cur.connMain, 16);
+        const candMap = new Map();
+        for (const h of sharedHubs) {
+          if (!cur.connMain.has(h.id) && (dMain.get(h.id) || 0) > 0) {
+            candMap.set(h.id, (candMap.get(h.id) || 0) + popcount4(h.mask) * 10);
+          }
+        }
+        for (let i = 0; i < activeKeys.length; i++) {
+          for (let j = i + 1; j < activeKeys.length; j++) {
+            const ka = activeKeys[i], kb = activeKeys[j];
+            for (const v of cur.indep[ka]) {
+              if (cur.indep[kb].has(v) && !cur.connMain.has(v) && (dMain.get(v) || 0) > 0) {
+                candMap.set(v, (candMap.get(v) || 0) + 25);
+              }
+            }
+          }
+        }
+        if (candMap.size === 0) break;
+        const plist = Array.from(candMap.entries())
+          .map(([id, prio]) => ({ id, prio, dist: dMain.get(id) || 0 }))
+          .sort((a, b) => b.prio - a.prio || a.dist - b.dist || a.id.localeCompare(b.id))
+          .slice(0, 8);
+        let improved = false;
+        for (const item of plist) {
+          try {
+            const stem = extractStem(item.id, cur.connMain, pMain);
+            const nxt = augmentTrunkStem(cur, stem, cur.score);
+            if (scoreBetter(nxt.score, cur.score)) {
+              cur = nxt;
+              improved = true;
+              break;
+            }
+          } catch (_) {}
+        }
+        if (!improved) break;
+      }
+      if (scoreBetter(cur.score, best.score)) best = cur;
+    }
+
+    if (!req.keepAllocated && best.extraTerms && best.extraTerms.size > 0) {
+      try {
+        const tight = evaluateTrunk(best.extraTerms);
+        if (scoreBetter(tight.score, best.score)) best = tight;
+      } catch (_) {}
+    }
+
+    // 5. Trunk Leaf Stem Demotion (Slack Absorption when !keepAllocated)
+    if (!req.keepAllocated && best.score.overflow === 0) {
+      const mainAllocSet = new Set(best.trunk.allocated);
+      const remSet = new Set(best.trunk.remoteAllocated || []);
+      const wsSets = {
+        "1": new Set(best.ws["1"] || []),
+        "2": new Set(best.ws["2"] || []),
+        "3": new Set(best.ws["3"] || []),
+      };
+
+      const mainDegree = (u) => {
+        let deg = 0;
+        for (const v of adj.get(u) || []) {
+          if (rootSet.has(v) || (mainAllocSet.has(v) && !remSet.has(v))) deg++;
+        }
+        return deg;
+      };
+      const touchingWeaponSets = (u) => {
+        const touched = [];
+        for (const k of activeKeys) {
+          for (const v of adj.get(u) || []) {
+            if (wsSets[k].has(v)) {
+              touched.push(k);
+              break;
+            }
+          }
+        }
+        return touched;
+      };
+
+      let changedDemote = false;
+      for (let guard = 0; guard < 96; guard++) {
+        let maxW = 0;
+        for (const k of activeKeys) {
+          if (wsSets[k].size > maxW) maxW = wsSets[k].size;
+        }
+        let stepped = false;
+        const mainList = Array.from(mainAllocSet).sort();
+        for (const u of mainList) {
+          const nd = tree.nodes[u];
+          if (remSet.has(u) || rootSet.has(u) || mainPref.has(u) || (nd && isGlobalOnlyKind(nd.kind))) continue;
+          if (mainDegree(u) !== 1) continue;
+          const touched = touchingWeaponSets(u);
+          if (touched.length === 0) {
+            mainAllocSet.delete(u);
+            stepped = true;
+            changedDemote = true;
+            break;
+          }
+          if (touched.length === 1) {
+            const k = touched[0];
+            if (wsSets[k].size < maxW && wsSets[k].size + 1 <= budget) {
+              mainAllocSet.delete(u);
+              wsSets[k].add(u);
+              stepped = true;
+              changedDemote = true;
+              break;
+            }
+          } else if (touched.length >= 2 && touched.every((tk) => wsSets[tk].size < maxW)) {
+            const trialAllocSet = new Set(mainAllocSet);
+            trialAllocSet.delete(u);
+            const trialAlloc = Array.from(trialAllocSet).sort();
+            const trTrial = Object.assign({}, best.trunk, { allocated: trialAlloc, totalPoints: trialAlloc.length });
+            try {
+              const trialCand = evaluateFixedTrunk(trTrial, connectedMainOf(trialAlloc), best.extraTerms);
+              if (trialCand.score.overflow === 0 && trialCand.score.effectivePts < mainAllocSet.size + maxW) {
+                mainAllocSet.clear();
+                for (const a of trialAlloc) mainAllocSet.add(a);
+                for (const k of allowedSetKeys) wsSets[k] = new Set(trialCand.ws[k] || []);
+                stepped = true;
+                changedDemote = true;
+                break;
+              }
+            } catch (_) {}
+          }
+        }
+        if (stepped) continue;
+
+        if (maxW + 1 <= budget) {
+          const tied = activeKeys.filter((k) => wsSets[k].size === maxW);
+          if (tied.length >= 2) {
+            const tipForSet = new Map();
+            const usedTip = new Set();
+            for (const u of mainList) {
+              const nd = tree.nodes[u];
+              if (remSet.has(u) || rootSet.has(u) || mainPref.has(u) || (nd && isGlobalOnlyKind(nd.kind)) || usedTip.has(u)) continue;
+              if (mainDegree(u) !== 1) continue;
+              const touched = touchingWeaponSets(u);
+              if (touched.length === 1) {
+                const k = touched[0];
+                if (wsSets[k].size === maxW && !tipForSet.has(k)) {
+                  tipForSet.set(k, u);
+                  usedTip.add(u);
+                }
+              }
+            }
+            if (tipForSet.size === tied.length) {
+              for (const k of tied) {
+                const u = tipForSet.get(k);
+                mainAllocSet.delete(u);
+                wsSets[k].add(u);
+              }
+              changedDemote = true;
+              continue;
+            }
+          }
+        }
+        break;
+      }
+
+      if (changedDemote) {
+        const newAlloc = Array.from(mainAllocSet).sort();
+        const newWS = {
+          "1": Array.from(wsSets["1"]).sort(),
+          "2": Array.from(wsSets["2"]).sort(),
+          "3": Array.from(wsSets["3"]).sort(),
+        };
+        const trCopy = Object.assign({}, best.trunk, { allocated: newAlloc, totalPoints: newAlloc.length });
+        const { score, maxSet } = scoreCandidate(trCopy, newWS);
+        best = {
+          trunk: trCopy,
+          connMain: connectedMainOf(newAlloc),
+          ws: newWS,
+          score,
+          maxSetPts: maxSet,
+        };
+      }
+    }
+
+    if (best.score.overflow > 0) {
+      for (const k of allowedSetKeys) {
+        if ((best.ws[k] || []).length > budget) {
+          throw new Error(`武器組 ${SET_META[k].short} 至少需要 ${best.ws[k].length} 點專屬天賦，超出當前武器套裝上限 ${budget} 點（請減少該組專屬偏愛或點亮提升上限的升華）。`);
+        }
+      }
+    }
+
+    let added = best.score.effectivePts - initialEffective;
+    if (req.keepAllocated && added < 0) added = 0;
+
+    let jCnt = 0;
+    for (const id of best.trunk.allocated) {
+      const nd = tree.nodes[id];
+      if (nd && nd.kind === "jewel" && !nd.refOnly) jCnt++;
+    }
+
+    const res = {
+      allocated: best.trunk.allocated,
+      weaponSets: {
+        "1": best.ws["1"] || [],
+        "2": best.ws["2"] || [],
+        "3": best.ws["3"] || [],
+      },
+      remoteAllocated: best.trunk.remoteAllocated || [],
+      addedPoints: added,
+      totalPoints: best.trunk.allocated.length,
+      effectivePoints: best.score.effectivePts,
+      maxWeaponSetPoints: best.maxSetPts,
+      totalJewels: jCnt,
+      baselinePoints: best.trunk.allocated.length,
+      baselineJewels: jCnt,
+      mode: "min_points",
+      exact: !!best.trunk.exact,
+      elapsedMs: Math.max(1, Math.round(performance.now() - t0)),
+    };
+    return { res, lockedExclusive };
+  }
+
   global.Poe2WeaponSets = {
     MANIFOLD_MASTER_ID,
     WEAPON_MASTER_ID,
     SET_META,
+    isGlobalOnlyKind,
     getCapabilities,
     ensureWeaponSetsMap,
+    ensureWeaponSetPreferredMap,
+    getNodePreferredGroup,
+    getPreferredCounts,
+    setNodePreferredGroup,
     getSummary,
     getNodeWeaponSet,
     shortestPathInSet,
     pruneDisconnectedInSet,
+    hasWeaponSetTargets,
+    solveWeaponSetsInBrowser,
   };
 })(window);
 
 </script>
   <script>
 /* module: js/nearby_notables.js */
-/* PoE2 Passive Solver — Nearby High-Value Notables Recommender (v15)
- * Runs fast multi-source BFS from current allocated tree (up to 5 hops) to surface
- * the cheapest reachable Notables & Keystones with instant keyword filtering and path preview.
+/* PoE2 Passive Solver — Nearby High-Value Notables Recommender (v16)
+ * Runs fast multi-source BFS from current allocated tree (or Main + Active Weapon Set I/II/III!)
+ * up to 5 hops to surface the cheapest reachable Notables & Keystones with instant keyword filtering and path preview.
  */
 (function (global) {
   "use strict";
 
   function computeNearbyNotables(ctx, maxHops = 4, keyword = "") {
-    const { tree, adj, rootSet, allocatedSet, allowNode, isCondOk, resolveView } = ctx;
+    const { tree, adj, rootSet, allocatedSet, forbidSet, excludeKeystones, allowNode, isCondOk, resolveView } = ctx;
     const base = new Set([...rootSet, ...allocatedSet]);
     const dist = new Map();
     const prev = new Map();
@@ -4767,14 +6086,15 @@ html, body {
       if (!nbs) continue;
       for (let i = 0; i < nbs.length; i++) {
         const v = nbs[i];
-        if (dist.has(v) || !allowNode(v) || !isCondOk(v)) continue;
+        if (dist.has(v) || (forbidSet && forbidSet.has(v)) || !allowNode(v) || !isCondOk(v)) continue;
         const nd = tree.nodes[v];
         if (!nd || nd.refOnly) continue;
+        if (excludeKeystones && (nd.kind === "keystone" || nd.kind === "jewel")) continue;
         dist.set(v, du + 1);
         prev.set(v, u);
         q.push(v);
 
-        if (nd.kind === "notable" || nd.kind === "keystone") {
+        if (nd.kind === "notable" || (!excludeKeystones && nd.kind === "keystone")) {
           const view = resolveView(v);
           const name = view.name || "";
           const stats = view.stats || [];
@@ -5419,6 +6739,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         es: plan.extraStartNodes && plan.extraStartNodes.length > 0 ? plan.extraStartNodes : undefined,
         rs: plan.requiredSockets && plan.requiredSockets.length > 0 ? plan.requiredSockets : undefined,
         ws: plan.weaponSets || undefined,
+        wsp: plan.weaponSetPreferred || undefined,
       };
       const bytes = new TextEncoder().encode(JSON.stringify(payload));
       let bin = "";
@@ -5453,6 +6774,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
           extraStartNodes: sp.es || [],
           requiredSockets: sp.rs || [],
           weaponSets: sp.ws || undefined,
+          weaponSetPreferred: sp.wsp || undefined,
         };
       }
       if (hasMyGo) return await window.mygo.call("AppService.DecodePlan", clean);
@@ -5554,6 +6876,8 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       choices: {},              // nodeId -> "str" | "dex" | "int"
       activeJewels: new Map(),  // nodeId -> { nodeId, mode, color, visible }
       anointedNodeId: "",       // Amulet Anointed Notable ID (0 passive points)
+      weaponSets: { "1": [], "2": [], "3": [] },
+      weaponSetPreferred: { "1": [], "2": [], "3": [] },
     },
     savedSocketPrefs: new Map(),
     nextColorIdx: 0,
@@ -7155,7 +8479,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
   }
 
   // Pure-JS Node-Weighted Multi-Seed Smooth SPH + Remote Allocation + Jewel-Seeking Mode (standalone HTML parity)
-  function solveCoreInBrowser(req, customCosts = null) {
+  function solveCoreInBrowser(req, customCosts = null, forbidSet = null) {
     const t0 = performance.now();
     const cls = state.classById.get(req.classId);
     if (!cls) throw new Error("Invalid class");
@@ -7296,7 +8620,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       baseRoot,
       mustRemoteOrConnect,
       adj: state.adj,
-      allowNode,
+      allowNode: (v) => allowNode(v) && !(forbidSet && forbidSet.has(v) && !baseRoot.has(v)),
       isCondOk: (v) => isMainCondSatisfied(v, plannedSet),
       nodeCost,
       edgeGeoTie: edgeGeoTieJS,
@@ -7369,7 +8693,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
             break;
           }
           for (const v of state.adj.get(cur.id) || []) {
-            if (!allowNode(v) || !isMainCondSatisfied(v, plannedSet)) continue;
+            if (!allowNode(v) || (forbidSet && forbidSet.has(v) && !baseRoot.has(v)) || !isMainCondSatisfied(v, plannedSet)) continue;
             const ptCost = inTree.has(v) || baseRoot.has(v) || mustRemoteOrConnect.has(v) ? 0 : nodeCost(v);
             const cand = cur.d + ptCost + edgeGeoTieJS(cur.id, v);
             if (!dist.has(v) || cand < dist.get(v)) {
@@ -8026,6 +9350,17 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
   }
 
   function solveInBrowser(req) {
+    if (window.Poe2WeaponSets && window.Poe2WeaponSets.hasWeaponSetTargets(req)) {
+      return window.Poe2WeaponSets.solveWeaponSetsInBrowser(req, {
+        tree: state.tree,
+        adj: state.adj,
+        classById: state.classById,
+        startNodeSet: state.startNodeSet,
+        edgeGeoTie: edgeGeoTieJS,
+        solveCore: (subReq, fb) => solveCoreInBrowser(subReq, null, fb || null),
+        solveMaxJewels: (subReq) => solveMaxJewelsInBrowser(subReq),
+      });
+    }
     if (req.mode === "max_jewels") return solveMaxJewelsInBrowser(req);
     return solveCoreInBrowser(req, null);
   }
@@ -8039,6 +9374,14 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     return out;
   }
 
+  function cloneWeaponSetRecord(rec) {
+    return {
+      "1": Array.isArray(rec?.["1"]) ? rec["1"].slice() : [],
+      "2": Array.isArray(rec?.["2"]) ? rec["2"].slice() : [],
+      "3": Array.isArray(rec?.["3"]) ? rec["3"].slice() : [],
+    };
+  }
+
   function snapshotPlanState() {
     return {
       classId: state.currentPlan.classId,
@@ -8049,6 +9392,8 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       remoteOrigins: Array.from(state.currentPlan.remoteOrigins),
       ascAllocated: Array.from(state.currentPlan.ascAllocated),
       preferred: Array.from(state.currentPlan.preferred),
+      weaponSets: cloneWeaponSetRecord(state.currentPlan.weaponSets),
+      weaponSetPreferred: cloneWeaponSetRecord(state.currentPlan.weaponSetPreferred),
       choices: Object.assign({}, state.currentPlan.choices),
       activeJewels: serializeJewelsArray(),
       anointedNodeId: state.currentPlan.anointedNodeId || "",
@@ -8071,6 +9416,8 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     state.currentPlan.remoteOrigins = new Set(snap.remoteOrigins || []);
     state.currentPlan.ascAllocated = new Set(snap.ascAllocated || []);
     state.currentPlan.preferred = new Set(snap.preferred || []);
+    state.currentPlan.weaponSets = cloneWeaponSetRecord(snap.weaponSets);
+    state.currentPlan.weaponSetPreferred = cloneWeaponSetRecord(snap.weaponSetPreferred);
     state.currentPlan.choices = Object.assign({}, snap.choices || {});
     state.currentPlan.activeJewels = new Map();
     for (const j of snap.activeJewels || []) {
@@ -8172,8 +9519,13 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     let intel = cls ? cls.base[2] : 0;
     let jewels = 0;
 
+    const activeWsList =
+      state.activeWeaponSet && state.currentPlan.weaponSets && Array.isArray(state.currentPlan.weaponSets[state.activeWeaponSet])
+        ? state.currentPlan.weaponSets[state.activeWeaponSet]
+        : [];
     const allAllocIds = [
       ...Array.from(state.currentPlan.allocated),
+      ...activeWsList.filter((id) => !state.currentPlan.allocated.has(id)),
       ...Array.from(state.currentPlan.ascAllocated),
     ];
     const anId = state.currentPlan.anointedNodeId;
@@ -8544,7 +9896,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         ? fnStats.notableIds.map((tnId) => {
             const tnv = resolveNodeView(tnId);
             const tAlloc = state.currentPlan.allocated.has(tnId);
-            const tPref = state.currentPlan.preferred.has(tnId);
+            const tPref = !!(window.Poe2WeaponSets ? window.Poe2WeaponSets.getNodePreferredGroup(state.currentPlan, tnId) : state.currentPlan.preferred.has(tnId));
             return `
               <div class="ks-notable-row">
                 <div class="ks-notable-info" data-jp-fn-locate="${tnId}" title="定位到此核心天赋">
@@ -8553,7 +9905,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
                 </div>
                 <div class="ks-notable-btns">
                   <button type="button" class="legion-mini-btn ${tAlloc ? "active-ring" : ""}" data-jp-fn-alloc="${tnId}" title="开启從無到有并消耗 1 点隔空点亮/取消">${tAlloc ? "已点亮" : "隔空点亮"}</button>
-                  <button type="button" class="legion-mini-btn ${tPref ? "active-star" : ""}" data-jp-fn-pref="${tnId}" title="标记为 ★ 偏爱">${tPref ? "★" : "☆"}</button>
+                  <button type="button" class="legion-mini-btn ${tPref ? "active-star" : ""}" data-jp-fn-pref="${tnId}" title="标记为 ★ 偏爱">${tPref ? prefStarButtonLabel(tnId) : "☆"}</button>
                 </div>
               </div>
             `;
@@ -8618,7 +9970,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
               .map((tnId) => {
                 const tnv = resolveNodeView(tnId);
                 const tAlloc = state.currentPlan.allocated.has(tnId);
-                const tPref = state.currentPlan.preferred.has(tnId);
+                const tPref = !!(window.Poe2WeaponSets ? window.Poe2WeaponSets.getNodePreferredGroup(state.currentPlan, tnId) : state.currentPlan.preferred.has(tnId));
                 return `
                   <div class="ks-notable-row">
                     <div class="ks-notable-info" data-jp-fn-locate="${tnId}" title="定位到此核心天赋">
@@ -8627,7 +9979,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
                     </div>
                     <div class="ks-notable-btns">
                       <button type="button" class="legion-mini-btn ${tAlloc ? "active-ring" : ""}" data-jp-cm-alloc="${tnId}" title="消耗 1 点直接隔空点亮/取消此环内核心">${tAlloc ? "已点亮" : "隔空点亮"}</button>
-                      <button type="button" class="legion-mini-btn ${tPref ? "active-star" : ""}" data-jp-fn-pref="${tnId}" title="标记为 ★ 偏爱">${tPref ? "★" : "☆"}</button>
+                      <button type="button" class="legion-mini-btn ${tPref ? "active-star" : ""}" data-jp-fn-pref="${tnId}" title="标记为 ★ 偏爱">${tPref ? prefStarButtonLabel(tnId) : "☆"}</button>
                     </div>
                   </div>
                 `;
@@ -9704,6 +11056,22 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     const spReady = state.sprites.ready;
     const frameScale = 1.92; // Exact sleeker PoE2 0.5x sprite framing from poe2-1.0-skilltree-bilingual_fix_1
 
+    const wsAllocByNode = new Map();
+    const prefGroupByNode = new Map();
+    for (const pid of pref) prefGroupByNode.set(pid, "main");
+    if (window.Poe2WeaponSets && state.currentPlan) {
+      const wsRec = state.currentPlan.weaponSets || {};
+      const wspRec = state.currentPlan.weaponSetPreferred || {};
+      for (const k of ["1", "2", "3"]) {
+        for (const wid of wsRec[k] || []) {
+          if (!alloc.has(wid)) wsAllocByNode.set(wid, k);
+        }
+        for (const pid of wspRec[k] || []) {
+          if (!prefGroupByNode.has(pid)) prefGroupByNode.set(pid, k);
+        }
+      }
+    }
+
     const drawNodesFromDict = (dict, isAscDict) => {
       for (const nid in dict) {
         const base = dict[nid];
@@ -9724,8 +11092,11 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         const isAlloc = isAscDict
           ? ascAlloc.has(nid) || (asc && nid === asc.startNodeId)
           : alloc.has(nid);
+        const wsSetKey = !isAscDict ? wsAllocByNode.get(nid) || "" : "";
+        const isWsAlloc = !!wsSetKey;
         const isRemote = !isAscDict && remOrig.has(nid);
-        const isPref = !isAscDict && pref.has(nid);
+        const prefGroup = !isAscDict ? prefGroupByNode.get(nid) || "" : "";
+        const isPref = !!prefGroup;
         const isMatch = filtering && state.matchedSet.has(nid);
         const isPrev = !opts.isExport && state.hoverPreviewSet.has(nid);
         const isHover = !opts.isExport && state.hoveredNodeId === nid;
@@ -9767,7 +11138,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
           hiddenMode && (isCondNode || (state.hiddenTab === "blighted" && nv.blighted) || (state.hiddenTab === "asc" && nv.oracle && nv.kind === "notable"));
         const isAnointed = !isAscDict && anointedId === nid;
         const important =
-          isAlloc || isPref || isAnointed || isMatch || isPrev || isLegionHighlight || isAtdHighlight || isTlHighlight || isCmHighlight || isHiddenHighlight ||
+          isAlloc || isWsAlloc || isPref || isAnointed || isMatch || isPrev || isLegionHighlight || isAtdHighlight || isTlHighlight || isCmHighlight || isHiddenHighlight ||
           (isCondNode && isCondMet) ||
           state.currentPlan.activeJewels.has(nid) ||
           (!isAscDict && nv.kind === "keystone" && isKeystoneFromNothingShown(nid)) ||
@@ -9778,17 +11149,17 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
           : (important ? 1.0 : Math.max(0.22, unselAlpha));
 
         if (detailed && spReady) {
-          const iconImg = isAlloc
+          const iconImg = isAlloc || isWsAlloc
             ? state.sprites.skills
             : (state.sprites.skillsDisabled || state.sprites.skills);
-          const iconRect = isAlloc ? nv.icon : (nv.iconDis || nv.icon);
+          const iconRect = isAlloc || isWsAlloc ? nv.icon : (nv.iconDis || nv.icon);
           const fk = getFrameKey(nv, isAlloc, canAlloc);
           const frameRect = frames[fk];
 
           // Dark backing circle
           targetCtx.beginPath();
           targetCtx.arc(base.x, base.y, r * 0.94, 0, Math.PI * 2);
-          targetCtx.fillStyle = isAlloc ? "#1d1810" : "#0f141b";
+          targetCtx.fillStyle = isAlloc || isWsAlloc ? "#1d1810" : "#0f141b";
           targetCtx.fill();
 
           if (iconImg && iconRect && nv.kind !== "jewel") {
@@ -9863,7 +11234,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         targetCtx.globalAlpha = 1.0;
 
         // Generic +5 Attribute allocated color rim & label (力/敏/智)
-        if (nv.attr && isAlloc && nv.choiceColor) {
+        if (nv.attr && (isAlloc || isWsAlloc) && nv.choiceColor) {
           targetCtx.beginPath();
           targetCtx.arc(base.x, base.y, r * 1.04, 0, Math.PI * 2);
           targetCtx.strokeStyle = nv.choiceColor;
@@ -10195,19 +11566,39 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
           targetCtx.stroke();
         }
 
-        // Preferred Star Badge ★ at bottom-right rim (mygo-atlas signature!)
+        // Preferred Star Badge ★ at bottom-right rim (Gold for Shared Main, Coral/Emerald/Sky + I/II/III for Weapon Sets!)
         if (isPref) {
+          const wsMeta = prefGroup !== "main" && window.Poe2WeaponSets ? window.Poe2WeaponSets.SET_META[prefGroup] : null;
           const bx = base.x + r * 0.72;
           const by = base.y + r * 0.72;
           const br = Math.max(26, 7.4 / cam.zoom);
           targetCtx.beginPath();
           targetCtx.arc(bx, by, br, 0, Math.PI * 2);
-          targetCtx.fillStyle = "#181612";
+          targetCtx.fillStyle = wsMeta ? "#101520" : "#181612";
           targetCtx.fill();
-          targetCtx.lineWidth = Math.max(5, 1.1 / cam.zoom);
-          targetCtx.strokeStyle = "#e0bd82";
+          targetCtx.lineWidth = Math.max(5, 1.15 / cam.zoom);
+          targetCtx.strokeStyle = wsMeta ? wsMeta.color : "#e0bd82";
           targetCtx.stroke();
-          drawStar(targetCtx, bx, by, 5, br * 0.68, br * 0.32, "#f6d588");
+          drawStar(targetCtx, bx, by, 5, br * 0.68, br * 0.32, wsMeta ? wsMeta.border : "#f6d588");
+          if (wsMeta) {
+            targetCtx.save();
+            const pillR = Math.max(18, 5.1 / cam.zoom);
+            const px = base.x - r * 0.72;
+            const py = base.y + r * 0.72;
+            targetCtx.beginPath();
+            targetCtx.arc(px, py, pillR, 0, Math.PI * 2);
+            targetCtx.fillStyle = "#101520";
+            targetCtx.fill();
+            targetCtx.lineWidth = Math.max(4, 0.95 / cam.zoom);
+            targetCtx.strokeStyle = wsMeta.color;
+            targetCtx.stroke();
+            targetCtx.fillStyle = wsMeta.border;
+            targetCtx.font = `700 ${Math.round(pillR * 1.15)}px ui-monospace, Consolas, sans-serif`;
+            targetCtx.textAlign = "center";
+            targetCtx.textBaseline = "middle";
+            targetCtx.fillText(wsMeta.short, px, py + pillR * 0.04);
+            targetCtx.restore();
+          }
         }
       }
     };
@@ -10635,9 +12026,21 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
           metaLines.push(`<div class="cost-line">${escapeHtml(d.pathCostFmt(state.hoverPreviewPath.length))}</div>`);
         }
         if (!isAsc) {
-          metaLines.push(
-            `<div class="pref-line">${escapeHtml(state.currentPlan.preferred.has(nid) ? d.prefActiveHint : d.prefIdleHint)}</div>`
-          );
+          const pGrp = window.Poe2WeaponSets ? window.Poe2WeaponSets.getNodePreferredGroup(state.currentPlan, nid) : (state.currentPlan.preferred.has(nid) ? "main" : "");
+          const actMode = state.activeWeaponSet || "main";
+          const actLabel = actMode === "main" ? "主树" : `武器組 ${window.Poe2WeaponSets?.SET_META[actMode]?.short || actMode}`;
+          let pText = d.prefIdleHint;
+          if (pGrp === "main") {
+            pText = actMode === "main" ? d.prefActiveHint : `★ 已设为主树共享偏爱（Ctrl + 左键可移至${actLabel}偏爱）`;
+          } else if (pGrp) {
+            const gShort = window.Poe2WeaponSets?.SET_META[pGrp]?.short || pGrp;
+            pText = pGrp === actMode
+              ? `★ 已设为武器組 ${gShort} 偏爱（Ctrl + 左键取消）`
+              : `★ 已设为武器組 ${gShort} 偏爱（Ctrl + 左键移至${actLabel}偏爱）`;
+          } else if (actMode !== "main") {
+            pText = `Ctrl + 左键设为「${actLabel} ★ 偏爱」 · 右键查看详情`;
+          }
+          metaLines.push(`<div class="pref-line">${escapeHtml(pText)}</div>`);
         }
       }
 
@@ -10783,6 +12186,11 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         showToast("此節點屬於共享主天賦樹；切回「主樹」模式可取消。");
         return;
       }
+      const rawTarget = state.tree.nodes[nid];
+      if (rawTarget && window.Poe2WeaponSets.isGlobalOnlyKind(rawTarget.kind)) {
+        showToast("基石與珠寶插槽在 PoE2 中必須由共享主樹分配，請切回「主樹」點亮或按 Ctrl + 左鍵設為主樹偏愛。");
+        return;
+      }
       const rootSet = new Set(getAllStartNodes());
       const ownArr = wsMap[setKey];
       if (ownArr.includes(nid)) {
@@ -10801,10 +12209,11 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
           allocated: Array.from(state.currentPlan.allocated),
           weaponSets: wsMap,
         },
+        tree: state.tree,
         rootSet,
         adj: state.adj,
         allowNode: isNodeAllocatable,
-        isCondOk: (v) => isMainCondSatisfied(v, state.currentPlan.allocated),
+        isCondOk: (v, condSet) => isMainCondSatisfied(v, condSet || state.currentPlan.allocated),
       });
       if (!path || path.length === 0) {
         showToast("該節點已被其他武器組佔用或無法從當前主樹/本武器組連通。");
@@ -10815,8 +12224,12 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         return;
       }
       pushUndo();
+      const defAttr = defaultAttrForClass(state.currentPlan.classId);
       for (const p of path) {
         if (!wsMap[setKey].includes(p)) wsMap[setKey].push(p);
+        if (state.tree.nodes[p]?.attr && !state.currentPlan.choices[p]) {
+          state.currentPlan.choices[p] = defAttr;
+        }
       }
       state.dirty = true;
       refreshAllUI();
@@ -10911,27 +12324,104 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     allocateOrUnallocateNode(nid);
   }
 
-  function togglePreferredNode(nid) {
+  function togglePreferredNode(nid, explicitGroup = undefined) {
     const base = state.tree.nodes[nid];
     if (!base || base.kind === "start" || base.refOnly) return;
-    pushUndo();
-    if (state.currentPlan.preferred.has(nid)) {
-      state.currentPlan.preferred.delete(nid);
-    } else {
-      state.currentPlan.preferred.add(nid);
+    if (!window.Poe2WeaponSets) {
+      pushUndo();
+      if (state.currentPlan.preferred.has(nid)) state.currentPlan.preferred.delete(nid);
+      else state.currentPlan.preferred.add(nid);
+      state.dirty = true;
+      state.hoveredNodeId = null;
+      refreshAllUI();
+      if (state.jewelPopoverNodeId === nid) renderJewelPopover();
+      return;
     }
+
+    let targetGroup = explicitGroup !== undefined ? explicitGroup : (state.activeWeaponSet || "main");
+    if (targetGroup === "3") {
+      const caps = window.Poe2WeaponSets.getCapabilities(state.currentPlan);
+      if (caps.maxSets < 3) {
+        showToast("武器組 III 為決鬥者 · 萬兵之主「多重大師 (#50042)」限定，請先點亮多重大師後再設置組 III 偏愛。");
+        return;
+      }
+    }
+
+    let promotedGlobal = false;
+    if ((targetGroup === "1" || targetGroup === "2" || targetGroup === "3") && window.Poe2WeaponSets.isGlobalOnlyKind(base.kind)) {
+      targetGroup = "main";
+      promotedGlobal = true;
+    }
+
+    const curGroup = window.Poe2WeaponSets.getNodePreferredGroup(state.currentPlan, nid);
+    const nextGroup = targetGroup === "" || curGroup === targetGroup ? "" : targetGroup;
+
+    pushUndo();
+    window.Poe2WeaponSets.setNodePreferredGroup(state.currentPlan, nid, nextGroup);
     state.dirty = true;
     state.hoveredNodeId = null;
     refreshAllUI();
     if (state.jewelPopoverNodeId === nid) renderJewelPopover();
+
+    const nv = resolveNodeView(nid);
+    if (promotedGlobal && nextGroup === "main") {
+      showToast(`基石與珠寶插槽在 PoE2 中為全局共享節點，已將「${nv?.shortName || nid}」設為主樹 ★ 偏愛。`);
+    } else if (nextGroup === "1" || nextGroup === "2" || nextGroup === "3") {
+      const meta = window.Poe2WeaponSets.SET_META[nextGroup];
+      showToast(`已將「${nv?.shortName || nid}」設為 ${meta.fullLabel} ★ 偏愛`);
+    }
   }
 
-  // ==================== Auto-Generate Optimal Route (Steiner & Jewel-Seeking Solver) ====================
+  function extractAllocatedAsPreferred() {
+    if (!window.Poe2WeaponSets) return;
+    const ws = window.Poe2WeaponSets.ensureWeaponSetsMap(state.currentPlan);
+    const mainTargets = [];
+    for (const id of state.currentPlan.allocated) {
+      const nd = state.tree.nodes[id];
+      if (nd && !nd.refOnly && (nd.kind === "keystone" || nd.kind === "notable" || nd.kind === "jewel")) {
+        mainTargets.push(id);
+      }
+    }
+    const wsTargets = { "1": [], "2": [], "3": [] };
+    let wsCnt = 0;
+    for (const k of ["1", "2", "3"]) {
+      for (const id of ws[k] || []) {
+        const nd = state.tree.nodes[id];
+        if (nd && !nd.refOnly && nd.kind === "notable") {
+          wsTargets[k].push(id);
+          wsCnt++;
+        }
+      }
+    }
+    if (mainTargets.length === 0 && wsCnt === 0) {
+      showToast("当前尚未点亮任何核心大点、基石或珠宝孔可供提取。");
+      return;
+    }
+    pushUndo();
+    state.currentPlan.preferred = new Set(mainTargets);
+    state.currentPlan.weaponSetPreferred = {
+      "1": Array.from(new Set(wsTargets["1"])),
+      "2": Array.from(new Set(wsTargets["2"])),
+      "3": Array.from(new Set(wsTargets["3"])),
+    };
+    state.dirty = true;
+    refreshAllUI();
+    showToast(
+      `已从当前加点提取偏爱：主树 ${mainTargets.length} 个` +
+        (wsCnt > 0 ? ` · 組I ${wsTargets["1"].length} / 組II ${wsTargets["2"].length}${wsTargets["3"].length > 0 ? ` / 組III ${wsTargets["3"].length}` : ""}` : "") +
+        "！可点击「仅按偏爱重算」优化路线。"
+    );
+  }
+
+  // ==================== Auto-Generate Optimal Route (Steiner, Multi-Weapon-Set & Jewel-Seeking Solver) ====================
   async function runAutoGenerate(keepAllocated = true) {
     const d = uiDict();
     if (state.solving) return;
     const isMaxJewels = state.genMode === "max_jewels";
-    if (state.currentPlan.preferred.size === 0 && (!isMaxJewels || state.currentPlan.allocated.size === 0)) {
+    const prefCounts = window.Poe2WeaponSets
+      ? window.Poe2WeaponSets.getPreferredCounts(state.currentPlan)
+      : { total: state.currentPlan.preferred.size, wsTotal: 0 };
+    if (prefCounts.total === 0 && (!isMaxJewels || state.currentPlan.allocated.size === 0)) {
       showError(d.noPrefWarn);
       return;
     }
@@ -10949,9 +12439,28 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       reconcileAllocations();
       const remInputs = collectRemoteSolverInputs();
       const prefArr = Array.from(state.currentPlan.preferred).sort();
+      const caps = window.Poe2WeaponSets
+        ? window.Poe2WeaponSets.getCapabilities(state.currentPlan)
+        : { maxSets: 2, budget: 24 };
+      const wspClean = {
+        "1": ((state.currentPlan.weaponSetPreferred && state.currentPlan.weaponSetPreferred["1"]) || []).slice().sort(),
+        "2": ((state.currentPlan.weaponSetPreferred && state.currentPlan.weaponSetPreferred["2"]) || []).slice().sort(),
+        "3": caps.maxSets >= 3 ? ((state.currentPlan.weaponSetPreferred && state.currentPlan.weaponSetPreferred["3"]) || []).slice().sort() : [],
+      };
+      const wsClean = {
+        "1": ((state.currentPlan.weaponSets && state.currentPlan.weaponSets["1"]) || []).slice(),
+        "2": ((state.currentPlan.weaponSets && state.currentPlan.weaponSets["2"]) || []).slice(),
+        "3": caps.maxSets >= 3 ? ((state.currentPlan.weaponSets && state.currentPlan.weaponSets["3"]) || []).slice() : [],
+      };
+      const hasWsTargets =
+        wspClean["1"].length > 0 ||
+        wspClean["2"].length > 0 ||
+        wspClean["3"].length > 0 ||
+        (!!keepAllocated && !isMaxJewels && (wsClean["1"].length > 0 || wsClean["2"].length > 0 || wsClean["3"].length > 0));
+
       let variation = 0;
       if (isMaxJewels) {
-        const sig = `${state.currentPlan.classId}|${state.maxExtraPerJewel}|${prefArr.join(",")}`;
+        const sig = `${state.currentPlan.classId}|${state.maxExtraPerJewel}|${prefArr.join(",")}|${wspClean["1"].join(",")}|${wspClean["2"].join(",")}|${wspClean["3"].join(",")}`;
         if (sig === state.lastMaxJewelsSig && state.currentPlan.allocated.size > 0) {
           state.maxJewelsVariation = (state.maxJewelsVariation + 1) % 6;
         } else {
@@ -10971,6 +12480,10 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         keepAllocated: isMaxJewels ? false : !!keepAllocated,
         allocated: Array.from(state.currentPlan.allocated).filter((x) => !state.currentPlan.remoteOrigins.has(x)),
         preferred: prefArr,
+        weaponSets: hasWsTargets ? wsClean : undefined,
+        weaponSetPreferred: hasWsTargets ? wspClean : undefined,
+        weaponSetBudget: caps.budget,
+        maxWeaponSets: caps.maxSets,
         remoteAllocated: remInputs.remoteAllocated,
         remoteEligible: remInputs.remoteEligible,
         requiredSockets: remInputs.requiredSockets,
@@ -10992,6 +12505,48 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
           }
         }
       }
+      if (!changed && res.weaponSets) {
+        for (const k of ["1", "2", "3"]) {
+          const oldW = (state.currentPlan.weaponSets && state.currentPlan.weaponSets[k]) || [];
+          const newW = res.weaponSets[k] || [];
+          if (oldW.length !== newW.length || newW.some((x) => !oldW.includes(x))) {
+            changed = true;
+            break;
+          }
+        }
+      }
+
+      const applySolvedWeaponSetsAndChoices = () => {
+        if (res.weaponSets) {
+          state.currentPlan.weaponSets = {
+            "1": Array.isArray(res.weaponSets["1"]) ? res.weaponSets["1"].slice() : [],
+            "2": Array.isArray(res.weaponSets["2"]) ? res.weaponSets["2"].slice() : [],
+            "3": Array.isArray(res.weaponSets["3"]) ? res.weaponSets["3"].slice() : [],
+          };
+        } else if (!keepAllocated && window.Poe2WeaponSets) {
+          // Prune any disconnected weapon-set nodes if replanning main tree only
+          const rSet = new Set(getAllStartNodes());
+          for (const k of ["1", "2", "3"]) {
+            window.Poe2WeaponSets.pruneDisconnectedInSet(k, {
+              allocated: Array.from(state.currentPlan.allocated),
+              weaponSets: state.currentPlan.weaponSets,
+            }, rSet, state.adj);
+          }
+        }
+        const defAttr = defaultAttrForClass(state.currentPlan.classId);
+        for (const a of state.currentPlan.allocated) {
+          if (state.tree.nodes[a]?.attr && !state.currentPlan.choices[a]) {
+            state.currentPlan.choices[a] = defAttr;
+          }
+        }
+        for (const k of ["1", "2", "3"]) {
+          for (const wid of (state.currentPlan.weaponSets && state.currentPlan.weaponSets[k]) || []) {
+            if (state.tree.nodes[wid]?.attr && !state.currentPlan.choices[wid]) {
+              state.currentPlan.choices[wid] = defAttr;
+            }
+          }
+        }
+      };
 
       if (isMaxJewels) {
         const gained = res.gainedJewels || [];
@@ -11000,29 +12555,25 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
           pushUndo();
           state.currentPlan.allocated = new Set(resArr);
           state.currentPlan.remoteOrigins = new Set(res.remoteAllocated || []);
-          const defAttr = defaultAttrForClass(state.currentPlan.classId);
-          for (const a of state.currentPlan.allocated) {
-            if (state.tree.nodes[a]?.attr && !state.currentPlan.choices[a]) {
-              state.currentPlan.choices[a] = defAttr;
-            }
-          }
+          applySolvedWeaponSetsAndChoices();
           reconcileAllocations();
           state.dirty = true;
           refreshAllUI();
         }
         const extraJwls = (res.totalJewels ?? 0) - (res.baselineJewels ?? 0);
         const extraPts = (res.totalPoints ?? 0) - (res.baselinePoints ?? res.totalPoints ?? 0);
+        const effSuffix = res.maxWeaponSetPoints > 0 ? `（含武器組總生效 ${res.effectivePoints} 點）` : "";
         if (extraJwls > 0) {
           const codes = gained.map((id) => state.tree.nodes[id]?.code || id).join(", ");
           const avg = (extraPts / extraJwls).toFixed(1);
           if (gained[0]) state.pulse = { nodeId: gained[0], startMs: performance.now() };
           requestDraw();
           showToast(
-            `已生成寻孔新路径${variation > 0 ? ` (方案 #${variation + 1})` : ""}：共 ${res.totalPoints} 点、拿下 ${res.totalJewels} 个珠宝孔（较最短路线 +${extraPts} 点多拿 +${extraJwls} 孔，均 ${avg} 点/孔：${codes}）！可再点换路径或 Ctrl+Z 对比。`
+            `已生成寻孔新路径${variation > 0 ? ` (方案 #${variation + 1})` : ""}：主树 ${res.totalPoints} 点${effSuffix}、拿下 ${res.totalJewels} 个珠宝孔（较最短路线 +${extraPts} 点多拿 +${extraJwls} 孔，均 ${avg} 点/孔：${codes}）！`
           );
         } else {
           showToast(
-            `在 ≤${state.maxExtraPerJewel}点/孔 阈值下暂无额外顺路珠宝孔（当前最短 ${res.totalPoints} 点 / ${res.totalJewels || 0} 孔）；可将阈值调至 ≤4点/孔 或 ≤5点/孔 再试！`
+            `在 ≤${state.maxExtraPerJewel}点/孔 阈值下暂无额外顺路珠宝孔（当前主树 ${res.totalPoints} 点${effSuffix} / ${res.totalJewels || 0} 孔）；可将阈值调至 ≤4点/孔 或 ≤5点/孔 再试！`
           );
         }
       } else {
@@ -11031,16 +12582,19 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
           pushUndo();
           state.currentPlan.allocated = new Set(resArr);
           state.currentPlan.remoteOrigins = new Set(res.remoteAllocated || []);
-          const defAttr = defaultAttrForClass(state.currentPlan.classId);
-          for (const a of state.currentPlan.allocated) {
-            if (state.tree.nodes[a]?.attr && !state.currentPlan.choices[a]) {
-              state.currentPlan.choices[a] = defAttr;
-            }
-          }
+          applySolvedWeaponSetsAndChoices();
           reconcileAllocations();
           state.dirty = true;
           refreshAllUI();
-          showToast(keepAllocated ? d.genToastFmt(res.addedPoints, res.totalPoints) : d.replanToastFmt(res.totalPoints));
+          if (hasWsTargets && res.weaponSets) {
+            const w1 = (res.weaponSets["1"] || []).length;
+            const w2 = (res.weaponSets["2"] || []).length;
+            const w3 = (res.weaponSets["3"] || []).length;
+            const wsDetail = `主树 ${res.totalPoints} 点 + 組I ${w1}/${caps.budget} · 組II ${w2}/${caps.budget}${caps.maxSets >= 3 ? ` · 組III ${w3}/${caps.budget}` : ""}`;
+            showToast(`已联合规划主干与武器组最优路线：总生效 ${res.effectivePoints || res.totalPoints} 点（${wsDetail}）！Ctrl+Z 可撤销。`);
+          } else {
+            showToast(keepAllocated ? d.genToastFmt(res.addedPoints, res.totalPoints) : d.replanToastFmt(res.totalPoints));
+          }
         } else {
           showToast(d.allPrefCovered);
         }
@@ -11643,7 +13197,8 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     pushUndo();
     state.currentPlan.anointedNodeId = String(nid);
     // If nid was marked preferred, unmark it so user doesn't re-route to an already-anointed Notable by accident
-    state.currentPlan.preferred.delete(nid);
+    if (window.Poe2WeaponSets) window.Poe2WeaponSets.setNodePreferredGroup(state.currentPlan, nid, "");
+    else state.currentPlan.preferred.delete(nid);
     for (const cid of refund) {
       state.currentPlan.allocated.delete(cid);
       state.currentPlan.remoteOrigins.delete(cid);
@@ -11965,7 +13520,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
           const nv = resolveNodeView(nid);
           const isAlloc = state.currentPlan.allocated.has(nid);
           const condMet = isMainCondSatisfied(nid);
-          const isPref = state.currentPlan.preferred.has(nid);
+          const isPref = !!(window.Poe2WeaponSets ? window.Poe2WeaponSets.getNodePreferredGroup(state.currentPlan, nid) : state.currentPlan.preferred.has(nid));
           const foc = state.focusedHiddenNodeId === nid ? "focused" : "";
           const stateCls = isAlloc ? "is-allocated" : condMet ? "is-unlocked" : "";
           const chainCls = cl.chainFrom ? "is-chained" : "";
@@ -12052,7 +13607,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         .map((oid) => {
           const onv = resolveNodeView(oid);
           const oAlloc = state.currentPlan.allocated.has(oid);
-          const oPref = state.currentPlan.preferred.has(oid);
+          const oPref = !!(window.Poe2WeaponSets ? window.Poe2WeaponSets.getNodePreferredGroup(state.currentPlan, oid) : state.currentPlan.preferred.has(oid));
           return `
             <div class="ks-notable-row" data-hidden-locate="${oid}">
               <div class="ks-notable-info">
@@ -12478,32 +14033,113 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
 
   function renderPreferredPopover() {
     const d = uiDict();
-    const count = state.currentPlan.preferred.size;
-    document.getElementById("lblPreferredCount").textContent = d.preferredFmt(count);
+    const counts = window.Poe2WeaponSets
+      ? window.Poe2WeaponSets.getPreferredCounts(state.currentPlan)
+      : { main: state.currentPlan.preferred.size, p1: 0, p2: 0, p3: 0, wsTotal: 0, total: state.currentPlan.preferred.size };
+    const caps = window.Poe2WeaponSets
+      ? window.Poe2WeaponSets.getCapabilities(state.currentPlan)
+      : { maxSets: 2, budget: 24 };
+
+    const btnPrefEl = document.getElementById("btnPreferred");
+    if (btnPrefEl) {
+      btnPrefEl.classList.toggle("ws-pref-1", state.activeWeaponSet === "1");
+      btnPrefEl.classList.toggle("ws-pref-2", state.activeWeaponSet === "2");
+      btnPrefEl.classList.toggle("ws-pref-3", state.activeWeaponSet === "3");
+    }
+    let btnLabel = d.preferredFmt(counts.total);
+    if (counts.wsTotal > 0) {
+      const parts = [`主${counts.main}`, `I:${counts.p1}`, `II:${counts.p2}`];
+      if (caps.maxSets >= 3 || counts.p3 > 0) parts.push(`III:${counts.p3}`);
+      btnLabel = `${d.preferredFmt(counts.total)} (${parts.join("·")})`;
+    } else if (state.activeWeaponSet) {
+      const short = window.Poe2WeaponSets?.SET_META[state.activeWeaponSet]?.short || state.activeWeaponSet;
+      btnLabel = `${d.preferredFmt(counts.total)} · 組${short}`;
+    }
+    document.getElementById("lblPreferredCount").textContent = btnLabel;
+
+    const modeBarEl = document.getElementById("prefTargetModeBar");
+    if (modeBarEl) {
+      const curMode = state.activeWeaponSet || "";
+      modeBarEl.innerHTML = `
+        <span>Ctrl+左键标星目标：</span>
+        <div class="pref-target-pills">
+          <button type="button" class="pref-mode-pill pm-main ${curMode === "" ? "active" : ""}" data-pref-mode="">主树(${counts.main})</button>
+          <button type="button" class="pref-mode-pill pm-1 ${curMode === "1" ? "active" : ""}" data-pref-mode="1">組I(${counts.p1})</button>
+          <button type="button" class="pref-mode-pill pm-2 ${curMode === "2" ? "active" : ""}" data-pref-mode="2">組II(${counts.p2})</button>
+          <button type="button" class="pref-mode-pill pm-3 ${curMode === "3" ? "active" : ""} ${caps.maxSets < 3 ? "locked" : ""}" data-pref-mode="3">組III${caps.maxSets < 3 ? "🔒" : ""}(${counts.p3})</button>
+        </div>
+      `;
+    }
 
     const listEl = document.getElementById("preferredList");
-    if (count === 0) {
+    if (counts.total === 0) {
       listEl.innerHTML = `<div class="empty-hint">${escapeHtml(d.emptyPref)}</div>`;
       return;
     }
 
-    const items = Array.from(state.currentPlan.preferred).map((nid) => resolveNodeView(nid)).filter(Boolean);
-    listEl.innerHTML = items
-      .map((nv) => {
-        const allocBadge = state.currentPlan.allocated.has(nv.id) ? "✓ " : "";
-        return `
-          <div class="picked-item" data-locate-node="${nv.id}">
-            <div class="picked-item-main">
-              <div class="picked-item-name" style="color:var(--gold)">${allocBadge}${escapeHtml(nv.name)}</div>
-              <div class="picked-item-sub">${escapeHtml((nv.stats || [])[0] || kindLabel(nv.kind))}</div>
+    const wsp = (state.currentPlan && state.currentPlan.weaponSetPreferred) || {};
+    const wsAlloc = (state.currentPlan && state.currentPlan.weaponSets) || {};
+    const groups = [
+      { key: "main", title: "★ 主树共享偏爱（所有武器组生效）", color: "var(--gold)", ids: Array.from(state.currentPlan.preferred) },
+      { key: "1", title: "★ 武器組 I 专属偏爱", color: "#f87171", ids: wsp["1"] || [] },
+      { key: "2", title: "★ 武器組 II 专属偏爱", color: "#34d399", ids: wsp["2"] || [] },
+      { key: "3", title: `★ 武器組 III 专属偏爱${caps.maxSets < 3 ? "（需多重大師解锁）" : ""}`, color: "#60a5fa", ids: wsp["3"] || [] },
+    ];
+
+    const htmlSections = [];
+    for (const grp of groups) {
+      const items = grp.ids.map((nid) => resolveNodeView(nid)).filter(Boolean);
+      if (items.length === 0) continue;
+      const rowsHtml = items
+        .map((nv) => {
+          const isAlloc =
+            grp.key === "main"
+              ? state.currentPlan.allocated.has(nv.id)
+              : Array.isArray(wsAlloc[grp.key]) && wsAlloc[grp.key].includes(nv.id);
+          const allocBadge = isAlloc ? "✓ " : "";
+          const isGlobal = window.Poe2WeaponSets && window.Poe2WeaponSets.isGlobalOnlyKind(nv.kind);
+          const moveBtns = isGlobal
+            ? ""
+            : `<span class="pref-move-pills">
+                <button type="button" class="pref-mv-btn ${grp.key === "main" ? "cur-main" : ""}" data-move-pref="${nv.id}" data-move-to="main" title="移至主树共享偏爱">主</button>
+                <button type="button" class="pref-mv-btn ${grp.key === "1" ? "cur-1" : ""}" data-move-pref="${nv.id}" data-move-to="1" title="移至武器組 I 偏爱">I</button>
+                <button type="button" class="pref-mv-btn ${grp.key === "2" ? "cur-2" : ""}" data-move-pref="${nv.id}" data-move-to="2" title="移至武器組 II 偏爱">II</button>
+                ${caps.maxSets >= 3 || grp.key === "3" ? `<button type="button" class="pref-mv-btn ${grp.key === "3" ? "cur-3" : ""}" data-move-pref="${nv.id}" data-move-to="3" title="移至武器組 III 偏爱">III</button>` : ""}
+              </span>`;
+          return `
+            <div class="picked-item" data-locate-node="${nv.id}">
+              <div class="picked-item-main">
+                <div class="picked-item-name" style="color:${grp.color}">${allocBadge}${escapeHtml(nv.name)}</div>
+                <div class="picked-item-sub">${escapeHtml((nv.stats || [])[0] || kindLabel(nv.kind))}</div>
+              </div>
+              <div class="picked-item-btns">
+                ${moveBtns}
+                <button type="button" class="mini-icon-btn" data-unprefer-node="${nv.id}" title="取消偏爱">×</button>
+              </div>
             </div>
-            <div class="picked-item-btns">
-              <button type="button" class="mini-icon-btn" data-unprefer-node="${nv.id}" title="取消偏爱">×</button>
-            </div>
-          </div>
-        `;
-      })
-      .join("");
+          `;
+        })
+        .join("");
+      htmlSections.push(`<div class="pref-group-hdr" style="color:${grp.color}"><span>${escapeHtml(grp.title)}</span><span>${items.length}</span></div>${rowsHtml}`);
+    }
+    listEl.innerHTML = htmlSections.join("");
+  }
+
+  function prefStarButtonClass(nid) {
+    const grp = window.Poe2WeaponSets ? window.Poe2WeaponSets.getNodePreferredGroup(state.currentPlan, nid) : (state.currentPlan.preferred.has(nid) ? "main" : "");
+    if (grp === "1") return "star-on star-ws-1";
+    if (grp === "2") return "star-on star-ws-2";
+    if (grp === "3") return "star-on star-ws-3";
+    if (grp === "main") return "star-on";
+    return "";
+  }
+
+  function prefStarButtonLabel(nid) {
+    const grp = window.Poe2WeaponSets ? window.Poe2WeaponSets.getNodePreferredGroup(state.currentPlan, nid) : "";
+    if (grp === "1") return "★I";
+    if (grp === "2") return "★II";
+    if (grp === "3") return "★III";
+    return "★";
   }
 
   function updateSearchControlsUI() {
@@ -12529,7 +14165,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       .map((nid, idx) => {
         const nv = resolveNodeView(nid);
         const act = idx === state.activeResultIdx ? "background:var(--gold-bg-soft);" : "";
-        const isPref = state.currentPlan.preferred.has(nid);
+        const starCls = prefStarButtonClass(nid);
         return `
           <div class="picked-item" style="${act}" data-result-idx="${idx}" data-locate-node="${nid}">
             <div class="picked-item-main">
@@ -12537,7 +14173,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
               <div class="picked-item-sub">${escapeHtml((nv.stats || [])[0] || "")}</div>
             </div>
             <div class="picked-item-btns">
-              ${nv.refOnly || nv.asc ? "" : `<button type="button" class="mini-icon-btn ${isPref ? "star-on" : ""}" data-prefer-toggle="${nid}" title="切换偏爱">★</button>`}
+              ${nv.refOnly || nv.asc ? "" : `<button type="button" class="mini-icon-btn ${starCls}" data-prefer-toggle="${nid}" title="切换当前组偏爱">${prefStarButtonLabel(nid)}</button>`}
             </div>
           </div>
         `;
@@ -12772,27 +14408,52 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     }
 
     // 1. Effects View
+    const wsBannerHtml =
+      wsSum.maxSetPts > 0 || state.activeWeaponSet
+        ? `<div class="effects-ws-banner">${
+            state.activeWeaponSet
+              ? `当前统计：<b style="color:${window.Poe2WeaponSets?.SET_META[state.activeWeaponSet]?.color || "var(--gold)"}">共享主树 + 武器組 ${window.Poe2WeaponSets?.SET_META[state.activeWeaponSet]?.short || state.activeWeaponSet}</b>（切换上方组别查看各套武器总属性）`
+              : `当前统计：<b>仅共享主树</b>（点击上方 組I / 組II${wsSum.maxSets >= 3 ? " / 組III" : ""} 可叠加查看对应武器组完整属性）`
+          }</div>`
+        : "";
     if (agg.rows.length === 0) {
-      effEl.innerHTML = `<div class="empty-hint">${escapeHtml(d.emptyEffects)}</div>`;
+      effEl.innerHTML = wsBannerHtml + `<div class="empty-hint">${escapeHtml(d.emptyEffects)}</div>`;
     } else {
       const filtering = isEffectFilteringActive();
-      effEl.innerHTML = agg.rows
-        .map((r) => {
-          const dim = filtering && !effectMatchesActiveFilter(r) ? "dimmed" : "";
-          const cnt = r.count > 1 ? `<span class="effect-count">×${r.count}</span>` : "";
-          return `<div class="effect-row ${dim}" data-locate-node="${r.nodeIds[0]}"><span>${highlightStatHtml(r.text)}</span>${cnt}</div>`;
-        })
-        .join("");
+      effEl.innerHTML =
+        wsBannerHtml +
+        agg.rows
+          .map((r) => {
+            const dim = filtering && !effectMatchesActiveFilter(r) ? "dimmed" : "";
+            const cnt = r.count > 1 ? `<span class="effect-count">×${r.count}</span>` : "";
+            return `<div class="effect-row ${dim}" data-locate-node="${r.nodeIds[0]}"><span>${highlightStatHtml(r.text)}</span>${cnt}</div>`;
+          })
+          .join("");
     }
 
     // 2. Picked View
     const anId = state.currentPlan.anointedNodeId;
-    if (usedPts === 0 && !anId && state.currentPlan.ascAllocated.size === 0 && state.currentPlan.preferred.size === 0) {
+    const prefCounts = window.Poe2WeaponSets
+      ? window.Poe2WeaponSets.getPreferredCounts(state.currentPlan)
+      : { total: state.currentPlan.preferred.size };
+    if (usedPts === 0 && wsSum.maxSetPts === 0 && !anId && state.currentPlan.ascAllocated.size === 0 && prefCounts.total === 0) {
       pickEl.innerHTML = `<div class="empty-hint">${escapeHtml(d.emptyPicked)}</div>`;
       return;
     }
 
-    const buckets = { anoint: [], keystone: [], notable: [], jewel: [], remote: [], asc: [], small: [], unallocPref: [] };
+    const buckets = {
+      anoint: [],
+      keystone: [],
+      notable: [],
+      jewel: [],
+      ws1: [],
+      ws2: [],
+      ws3: [],
+      remote: [],
+      asc: [],
+      small: [],
+      unallocPref: [],
+    };
     if (anId && state.tree.nodes[anId]) {
       const anv = resolveNodeView(anId);
       if (anv) buckets.anoint.push(anv);
@@ -12806,6 +14467,13 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       else if (nv.kind === "jewel") buckets.jewel.push(nv);
       else buckets.small.push(nv);
     }
+    const wsRec = state.currentPlan.weaponSets || {};
+    for (const k of ["1", "2", "3"]) {
+      for (const nid of wsRec[k] || []) {
+        const nv = resolveNodeView(nid);
+        if (nv) buckets[`ws${k}`].push(nv);
+      }
+    }
     for (const nid of state.currentPlan.ascAllocated) {
       const nv = resolveNodeView(nid);
       if (nv) buckets.asc.push(nv);
@@ -12816,6 +14484,22 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         if (nv) buckets.unallocPref.push(nv);
       }
     }
+    const wspRec = state.currentPlan.weaponSetPreferred || {};
+    for (const k of ["1", "2", "3"]) {
+      const allocSetK = new Set(wsRec[k] || []);
+      for (const nid of wspRec[k] || []) {
+        if (!allocSetK.has(nid) && !state.currentPlan.allocated.has(nid)) {
+          const nv = resolveNodeView(nid);
+          if (nv) buckets.unallocPref.push(nv);
+        }
+      }
+    }
+
+    const bucketLabels = Object.assign({}, d.pickedGroups, {
+      ws1: "武器組 I 天赋",
+      ws2: "武器組 II 天赋",
+      ws3: "武器組 III 天赋",
+    });
 
     const sectionsHtml = [];
     for (const [bk, arr] of Object.entries(buckets)) {
@@ -12824,30 +14508,37 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       const itemsHtml = arr
         .map((nv) => {
           const isAnointGroup = bk === "anoint";
-          const isPref = state.currentPlan.preferred.has(nv.id);
-          const isAlloc = nv.asc ? state.currentPlan.ascAllocated.has(nv.id) : state.currentPlan.allocated.has(nv.id);
+          const wsOwner = bk === "ws1" ? "1" : bk === "ws2" ? "2" : bk === "ws3" ? "3" : "";
+          const starCls = prefStarButtonClass(nv.id);
+          const isAlloc = nv.asc
+            ? state.currentPlan.ascAllocated.has(nv.id)
+            : wsOwner
+            ? true
+            : state.currentPlan.allocated.has(nv.id);
+          const nameColor =
+            wsOwner && window.Poe2WeaponSets ? `style="color:${window.Poe2WeaponSets.SET_META[wsOwner].color}"` : "";
           const subTxt = isAnointGroup && nv.recipe
             ? `${formatAnointRecipeText(nv.recipe)} · ${(nv.stats || [])[0] || ""}`
             : ((nv.stats || [])[0] || kindLabel(nv.kind));
           return `
             <div class="picked-item" data-locate-node="${nv.id}">
               <div class="picked-item-main">
-                <div class="picked-item-name">${isAnointGroup ? "💧 " : ""}${escapeHtml(nv.name)}</div>
+                <div class="picked-item-name" ${nameColor}>${isAnointGroup ? "💧 " : ""}${escapeHtml(nv.name)}</div>
                 <div class="picked-item-sub">${escapeHtml(subTxt)}</div>
               </div>
               <div class="picked-item-btns">
                 ${isAnointGroup
                   ? `<button type="button" class="mini-icon-btn" data-clear-anoint title="清除项链涂油">×</button>`
                   : `${(nv.attr && isAlloc) || nv.kind === "jewel" || nv.kind === "keystone" ? `<button type="button" class="mini-icon-btn" data-inspect-node="${nv.id}" title="配置/详情">⚙</button>` : ""}
-                     ${!nv.asc ? `<button type="button" class="mini-icon-btn ${isPref ? "star-on" : ""}" data-prefer-toggle="${nv.id}" title="切换偏爱">★</button>` : ""}
-                     ${isAlloc ? `<button type="button" class="mini-icon-btn" data-cut-node="${nv.id}" title="取消分配">×</button>` : ""}`
+                     ${!nv.asc ? `<button type="button" class="mini-icon-btn ${starCls}" data-prefer-toggle="${nv.id}" title="切换偏爱">${prefStarButtonLabel(nv.id)}</button>` : ""}
+                     ${isAlloc ? `<button type="button" class="mini-icon-btn" data-cut-node="${nv.id}" data-cut-ws="${wsOwner}" title="取消分配">×</button>` : ""}`
                 }
               </div>
             </div>
           `;
         })
         .join("");
-      sectionsHtml.push(`<div class="picked-group-hdr">${escapeHtml(d.pickedGroups[bk])} (${arr.length})</div>${itemsHtml}`);
+      sectionsHtml.push(`<div class="picked-group-hdr">${escapeHtml(bucketLabels[bk] || bk)} (${arr.length})</div>${itemsHtml}`);
     }
     pickEl.innerHTML = sectionsHtml.join("");
   }
@@ -12866,22 +14557,32 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       ascId: state.currentPlan.ascId,
       ascAllocated: Array.from(state.currentPlan.ascAllocated),
       allocated: Array.from(state.currentPlan.allocated),
+      preferred: state.currentPlan.preferred,
       weaponSets: state.currentPlan.weaponSets,
+      weaponSetPreferred: state.currentPlan.weaponSetPreferred,
     });
-    const c1 = document.getElementById("lblWsCnt1");
-    const c2 = document.getElementById("lblWsCnt2");
-    const c3 = document.getElementById("lblWsCnt3");
-    const bud = document.getElementById("lblWsBudget");
+    const btnMain = document.querySelector('#weaponSetBar [data-ws-mode=""]');
+    const btn1 = document.querySelector('#weaponSetBar [data-ws-mode="1"]');
+    const btn2 = document.querySelector('#weaponSetBar [data-ws-mode="2"]');
     const btn3 = document.getElementById("btnWs3");
-    if (c1) c1.textContent = String(sum.s1);
-    if (c2) c2.textContent = String(sum.s2);
-    if (c3) c3.textContent = String(sum.s3);
+    const bud = document.getElementById("lblWsBudget");
+
+    if (btnMain) {
+      btnMain.innerHTML = sum.pMain > 0 ? `主樹 <span class="ws-pref-star">★${sum.pMain}</span>` : "主樹";
+    }
+    if (btn1) {
+      btn1.innerHTML = `組I <span class="ws-cnt" id="lblWsCnt1">${sum.s1}</span>${sum.p1 > 0 ? `<span class="ws-pref-star">★${sum.p1}</span>` : ""}`;
+    }
+    if (btn2) {
+      btn2.innerHTML = `組II <span class="ws-cnt" id="lblWsCnt2">${sum.s2}</span>${sum.p2 > 0 ? `<span class="ws-pref-star">★${sum.p2}</span>` : ""}`;
+    }
     if (bud) bud.textContent = `${sum.maxSetPts}/${sum.budget}`;
     if (btn3) {
       btn3.classList.toggle("locked", sum.maxSets < 3);
+      const star3 = sum.p3 > 0 ? `<span class="ws-pref-star">★${sum.p3}</span>` : "";
       btn3.innerHTML = sum.maxSets >= 3
-        ? `組III <span class="ws-cnt" id="lblWsCnt3">${sum.s3}</span>`
-        : `組III🔒 <span class="ws-cnt" id="lblWsCnt3">${sum.s3}</span>`;
+        ? `組III <span class="ws-cnt" id="lblWsCnt3">${sum.s3}</span>${star3}`
+        : `組III🔒 <span class="ws-cnt" id="lblWsCnt3">${sum.s3}</span>${star3}`;
     }
     if (state.activeWeaponSet === "3" && sum.maxSets < 3) {
       state.activeWeaponSet = "";
@@ -12889,6 +14590,15 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     document.querySelectorAll("#weaponSetBar [data-ws-mode]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.wsMode === state.activeWeaponSet);
     });
+    const hintEl = document.getElementById("lblGenHint");
+    if (hintEl) {
+      if (state.activeWeaponSet) {
+        const meta = window.Poe2WeaponSets.SET_META[state.activeWeaponSet];
+        hintEl.textContent = `当前编辑「${meta.fullLabel}」：左键分配本组节点，Ctrl + 左键设为「${meta.label} ★ 偏爱」；点击「自动生成」联合规划主干与各武器组路线。`;
+      } else {
+        hintEl.textContent = uiDict().genHint;
+      }
+    }
   }
 
   function toggleNearbyShowcase(forceVal) {
@@ -12914,21 +14624,37 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     const listEl = document.getElementById("nearbyNotableList");
     if (!listEl) return;
     const rootSet = new Set(getAllStartNodes());
+    const wsKey = state.activeWeaponSet || "";
+    const wsRec = state.currentPlan.weaponSets || {};
+    const baseAlloc = wsKey
+      ? new Set([...state.currentPlan.allocated, ...(wsRec[wsKey] || [])])
+      : state.currentPlan.allocated;
+    const forbidOther = new Set();
+    if (wsKey) {
+      for (const k of ["1", "2", "3"]) {
+        if (k !== wsKey) {
+          for (const id of wsRec[k] || []) forbidOther.add(id);
+        }
+      }
+    }
     const hits = window.Poe2NearbyNotables.computeNearbyNotables(
       {
         tree: state.tree,
         adj: state.adj,
         rootSet,
-        allocatedSet: state.currentPlan.allocated,
+        allocatedSet: baseAlloc,
+        forbidSet: wsKey ? forbidOther : null,
+        excludeKeystones: !!wsKey,
         allowNode: isNodeAllocatable,
-        isCondOk: (v) => isMainCondSatisfied(v, state.currentPlan.allocated),
+        isCondOk: (v) => isMainCondSatisfied(v, baseAlloc),
         resolveView: resolveNodeView,
       },
       state.nearbyMaxHops,
       state.nearbyFilter
     );
     const subEl = document.getElementById("lblNearbySub");
-    if (subEl) subEl.textContent = `≤${state.nearbyMaxHops} 点内共找到 ${hits.length} 个未点核心/基石`;
+    const scopeTxt = wsKey ? `主树+組${window.Poe2WeaponSets?.SET_META[wsKey]?.short || wsKey}` : "当前主树";
+    if (subEl) subEl.textContent = `${scopeTxt} ≤${state.nearbyMaxHops} 点内找到 ${hits.length} 个未点${wsKey ? "核心" : "核心/基石"}`;
     if (hits.length === 0) {
       listEl.innerHTML = `<div class="muted-small" style="padding:12px;text-align:center;">暂无符合条件的顺路大点，可调大点数上限或清空筛选词。</div>`;
       return;
@@ -12937,7 +14663,14 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     listEl.innerHTML = hits
       .slice(0, maxShow)
       .map((item) => {
-        const isPref = state.currentPlan.preferred.has(item.id);
+        const pGrp = window.Poe2WeaponSets ? window.Poe2WeaponSets.getNodePreferredGroup(state.currentPlan, item.id) : (state.currentPlan.preferred.has(item.id) ? "main" : "");
+        const targetGrp = wsKey || "main";
+        const isSameGrp = pGrp === targetGrp;
+        const prefTxt = isSameGrp
+          ? `★ 已偏爱${pGrp !== "main" ? `(${window.Poe2WeaponSets?.SET_META[pGrp]?.short})` : ""}`
+          : wsKey
+          ? `☆ 标組${window.Poe2WeaponSets?.SET_META[wsKey]?.short}偏爱`
+          : "☆ 标偏爱";
         const statPreview = (item.stats || []).slice(0, 2).join(" · ");
         return `
           <div class="nearby-item" data-nearby-id="${item.id}" data-nearby-path="${item.path.join(",")}">
@@ -12947,8 +14680,8 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
             </div>
             <div class="nearby-item-stats">${escapeHtml(statPreview)}</div>
             <div class="nearby-item-actions">
-              <button type="button" class="ctrl-btn small primary-gold" data-nearby-alloc="${item.id}">一键点亮 (+${item.hops})</button>
-              <button type="button" class="ctrl-btn small" data-nearby-pref="${item.id}">${isPref ? "★ 已偏爱" : "☆ 标偏爱"}</button>
+              <button type="button" class="ctrl-btn small primary-gold" data-nearby-alloc="${item.id}">一键点亮${wsKey ? `(組${window.Poe2WeaponSets?.SET_META[wsKey]?.short})` : ""} (+${item.hops})</button>
+              <button type="button" class="ctrl-btn small" data-nearby-pref="${item.id}">${escapeHtml(prefTxt)}</button>
             </div>
           </div>
         `;
@@ -12977,20 +14710,41 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       }
     }
 
-    const allocated = [];
-    const ascAllocated = [];
-    for (const nid of pob.nodes || []) {
-      const s = String(nid);
-      if (state.tree.nodes[s] && s !== cls.startNode) allocated.push(s);
-      else if (state.tree.ascNodes && state.tree.ascNodes[s]) ascAllocated.push(s);
-    }
     const ws = { "1": [], "2": [], "3": [] };
+    const wsClaimed = new Set();
+    const promotedGlobals = new Set();
     if (pob.weaponSets) {
       for (const k of ["1", "2", "3"]) {
         if (Array.isArray(pob.weaponSets[k])) {
-          ws[k] = pob.weaponSets[k].map(String).filter((s) => !!state.tree.nodes[s] && !allocated.includes(s));
+          for (const rawS of pob.weaponSets[k]) {
+            const s = String(rawS);
+            const nd = state.tree.nodes[s];
+            if (!nd || s === cls.startNode || nd.refOnly) continue;
+            if (nd.kind === "keystone" || nd.kind === "jewel") {
+              promotedGlobals.add(s);
+              continue;
+            }
+            if (!wsClaimed.has(s)) {
+              wsClaimed.add(s);
+              ws[k].push(s);
+            }
+          }
         }
       }
+    }
+    const allocSet = new Set();
+    const ascAllocated = [];
+    for (const nid of pob.nodes || []) {
+      const s = String(nid);
+      if (state.tree.nodes[s] && s !== cls.startNode && !wsClaimed.has(s)) allocSet.add(s);
+      else if (state.tree.ascNodes && state.tree.ascNodes[s]) ascAllocated.push(s);
+    }
+    for (const g of promotedGlobals) allocSet.add(g);
+    const allocated = Array.from(allocSet);
+    const defAttr = defaultAttrForClass(cls.id);
+    const choices = {};
+    for (const id of [...allocated, ...ws["1"], ...ws["2"], ...ws["3"]]) {
+      if (state.tree.nodes[id]?.attr) choices[id] = defAttr;
     }
     return {
       id: "",
@@ -13004,10 +14758,11 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       remoteOrigins: [],
       ascAllocated,
       preferred: [],
-      choices: {},
+      choices,
       activeJewels: [],
       anointedNodeId: "",
       weaponSets: ws,
+      weaponSetPreferred: { "1": [], "2": [], "3": [] },
     };
   }
 
@@ -13207,7 +14962,15 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
 
     const btnPref = document.getElementById("btnModalPrefer");
     btnPref.style.display = nv.refOnly || nv.asc ? "none" : "";
-    btnPref.textContent = state.currentPlan.preferred.has(nid) ? d.unmarkPref : d.markPref;
+    const modalPrefGrp = window.Poe2WeaponSets ? window.Poe2WeaponSets.getNodePreferredGroup(state.currentPlan, nid) : (state.currentPlan.preferred.has(nid) ? "main" : "");
+    const modalActGrp = state.activeWeaponSet || "main";
+    if (modalPrefGrp === modalActGrp) {
+      btnPref.textContent = modalPrefGrp === "main" ? d.unmarkPref : `★ 取消組${window.Poe2WeaponSets?.SET_META[modalPrefGrp]?.short}偏爱`;
+    } else if (modalActGrp !== "main" && !(window.Poe2WeaponSets && window.Poe2WeaponSets.isGlobalOnlyKind(nv.kind))) {
+      btnPref.textContent = `★ 设为組${window.Poe2WeaponSets?.SET_META[modalActGrp]?.short}偏爱`;
+    } else {
+      btnPref.textContent = modalPrefGrp ? `★ 改为主树偏爱` : d.markPref;
+    }
 
     const btnAlloc = document.getElementById("btnModalAlloc");
     const canUnlockCond = nv.condHidden && !(nv.asc ? isAscCondSatisfied(nid) : isMainCondSatisfied(nid)) && !!computeConditionalUnlockPlan(nid);
@@ -13283,7 +15046,8 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       anointedNodeId: state.currentPlan.anointedNodeId || "",
       extraStartNodes: getExtraStartNodes(),
       requiredSockets: Array.from(state.currentPlan.requiredSockets || []),
-      weaponSets: state.currentPlan.weaponSets || { "1": [], "2": [], "3": [] },
+      weaponSets: cloneWeaponSetRecord(state.currentPlan.weaponSets),
+      weaponSetPreferred: cloneWeaponSetRecord(state.currentPlan.weaponSetPreferred),
     };
   }
 
@@ -13300,6 +15064,25 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         });
       }
     }
+    const mainPrefSet = new Set((pl.preferred || []).map(String));
+    const wspLoaded = { "1": [], "2": [], "3": [] };
+    const wspSeen = new Set(mainPrefSet);
+    for (const k of ["1", "2", "3"]) {
+      for (const rawId of (pl.weaponSetPreferred && pl.weaponSetPreferred[k]) || []) {
+        const s = String(rawId || "");
+        const nd = state.tree.nodes[s];
+        if (!nd || nd.refOnly || nd.kind === "start") continue;
+        if (nd.kind === "keystone" || nd.kind === "jewel") {
+          mainPrefSet.add(s);
+          wspSeen.add(s);
+          continue;
+        }
+        if (!wspSeen.has(s)) {
+          wspSeen.add(s);
+          wspLoaded[k].push(s);
+        }
+      }
+    }
     state.currentPlan = {
       id: pl.id || "",
       name: pl.name || uiDict().newPlanDefault,
@@ -13311,17 +15094,14 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       allocated: new Set(pl.allocated || []),
       remoteOrigins: new Set(pl.remoteOrigins || []),
       ascAllocated: new Set(pl.ascAllocated || []),
-      preferred: new Set(pl.preferred || []),
+      preferred: mainPrefSet,
       choices: Object.assign({}, pl.choices || {}),
       activeJewels: jMap,
       anointedNodeId: pl.anointedNodeId && state.tree.nodes[pl.anointedNodeId] ? String(pl.anointedNodeId) : "",
       extraStartNodes: Array.isArray(pl.extraStartNodes) ? pl.extraStartNodes.slice() : [],
       requiredSockets: new Set(pl.requiredSockets || []),
-      weaponSets: {
-        "1": Array.isArray(pl.weaponSets?.["1"]) ? pl.weaponSets["1"].slice() : [],
-        "2": Array.isArray(pl.weaponSets?.["2"]) ? pl.weaponSets["2"].slice() : [],
-        "3": Array.isArray(pl.weaponSets?.["3"]) ? pl.weaponSets["3"].slice() : [],
-      },
+      weaponSets: cloneWeaponSetRecord(pl.weaponSets),
+      weaponSetPreferred: wspLoaded,
     };
     state.activeWeaponSet = "";
     state.dirty = markDirty;
@@ -13499,10 +15279,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       const allocBtn = e.target.closest("[data-nearby-alloc]");
       if (allocBtn) {
         e.stopPropagation();
-        const prevWs = state.activeWeaponSet;
-        state.activeWeaponSet = "";
         allocateOrUnallocateNode(allocBtn.dataset.nearbyAlloc);
-        state.activeWeaponSet = prevWs;
         state.nearbyPreviewPath = null;
         return;
       }
@@ -13530,8 +15307,8 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         }
       }
       state.activeWeaponSet = mode;
-      renderWeaponSetBar();
-      showToast(mode ? `已切換至「武器套裝組 ${mode === "1" ? "I" : mode === "2" ? "II" : "III"}」編輯模式` : "已切回共享主天賦樹編輯模式");
+      refreshAllUI();
+      showToast(mode ? `已切換至「武器套裝組 ${mode === "1" ? "I" : mode === "2" ? "II" : "III"}」模式（左鍵配點 · Ctrl+左鍵設本組 ★ 偏愛）` : "已切回共享主天賦樹模式（左鍵配點 · Ctrl+左鍵設主樹共享 ★ 偏愛）");
     });
     document.getElementById("btnLangF2").addEventListener("click", () => {
       toggleLanguageF2();
@@ -14334,20 +16111,51 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       refreshAllUI();
     });
     document.getElementById("btnGenerate").addEventListener("click", () => runAutoGenerate(true));
+    document.getElementById("btnExtractPreferred").addEventListener("click", () => extractAllocatedAsPreferred());
     document.getElementById("btnReplanOnlyPref").addEventListener("click", () => runAutoGenerate(false));
     document.getElementById("btnCancelGenerate").addEventListener("click", () => Backend.cancelSolve());
     document.getElementById("btnClearPreferred").addEventListener("click", () => {
-      if (state.currentPlan.preferred.size === 0) return;
+      const counts = window.Poe2WeaponSets
+        ? window.Poe2WeaponSets.getPreferredCounts(state.currentPlan)
+        : { total: state.currentPlan.preferred.size };
+      if (counts.total === 0) return;
       pushUndo();
-      state.currentPlan.preferred.clear();
+      if (state.activeWeaponSet && state.currentPlan.weaponSetPreferred && (state.currentPlan.weaponSetPreferred[state.activeWeaponSet] || []).length > 0) {
+        const k = state.activeWeaponSet;
+        state.currentPlan.weaponSetPreferred[k] = [];
+        showToast(`已清空「武器組 ${window.Poe2WeaponSets?.SET_META[k]?.short || k}」偏爱（再点一次可清空其余组偏爱）`);
+      } else {
+        state.currentPlan.preferred.clear();
+        state.currentPlan.weaponSetPreferred = { "1": [], "2": [], "3": [] };
+      }
       state.dirty = true;
       refreshAllUI();
     });
+    document.getElementById("prefTargetModeBar").addEventListener("click", (e) => {
+      const pill = e.target.closest("[data-pref-mode]");
+      if (!pill) return;
+      const mode = pill.dataset.prefMode || "";
+      if (mode === "3" && window.Poe2WeaponSets) {
+        const caps = window.Poe2WeaponSets.getCapabilities(state.currentPlan);
+        if (caps.maxSets < 3) {
+          showToast("武器組 III 為決鬥者 · 萬兵之主「多重大師 (#50042)」限定！");
+          return;
+        }
+      }
+      state.activeWeaponSet = mode;
+      refreshAllUI();
+    });
     document.getElementById("preferredList").addEventListener("click", (e) => {
+      const mv = e.target.closest("[data-move-pref]");
+      if (mv) {
+        e.stopPropagation();
+        togglePreferredNode(mv.dataset.movePref, mv.dataset.moveTo);
+        return;
+      }
       const unp = e.target.closest("[data-unprefer-node]");
       if (unp) {
         e.stopPropagation();
-        togglePreferredNode(unp.dataset.unpreferNode);
+        togglePreferredNode(unp.dataset.unpreferNode, "");
         return;
       }
       const loc = e.target.closest("[data-locate-node]");
@@ -14426,13 +16234,15 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     });
 
     document.getElementById("btnResetTree").addEventListener("click", () => {
-      if (state.currentPlan.allocated.size === 0 && state.currentPlan.ascAllocated.size === 0) return;
+      const wsSum = window.Poe2WeaponSets ? window.Poe2WeaponSets.getSummary(state.currentPlan) : { maxSetPts: 0 };
+      if (state.currentPlan.allocated.size === 0 && wsSum.maxSetPts === 0 && state.currentPlan.ascAllocated.size === 0) return;
       const d = uiDict();
       openConfirmModal(d.resetConfirmTitle, d.resetConfirmDesc, d.resetBtn, true, () => {
         pushUndo();
         state.currentPlan.allocated.clear();
         state.currentPlan.remoteOrigins.clear();
         state.currentPlan.ascAllocated.clear();
+        state.currentPlan.weaponSets = { "1": [], "2": [], "3": [] };
         state.dirty = true;
         closeModal();
         refreshAllUI();
@@ -14474,7 +16284,12 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       const cutBtn = e.target.closest("[data-cut-node]");
       if (cutBtn) {
         e.stopPropagation();
+        const prevWs = state.activeWeaponSet;
+        if (cutBtn.dataset.cutWs) state.activeWeaponSet = cutBtn.dataset.cutWs;
+        else state.activeWeaponSet = "";
         allocateOrUnallocateNode(cutBtn.dataset.cutNode);
+        state.activeWeaponSet = prevWs;
+        refreshAllUI();
         return;
       }
       if (e.target.closest("[data-clear-anoint]")) {

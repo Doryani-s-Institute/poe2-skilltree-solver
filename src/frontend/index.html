@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PoE2 1.0 角色天赋最优路线求解器 v15</title>
+  <title>PoE2 1.0 角色天赋最优路线求解器 v16</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -185,10 +185,12 @@
                   <div class="pop-header-row">
                     <span id="lblPrefPopTitle">偏爱的天赋</span>
                     <div class="pop-header-btns">
-                      <button type="button" class="text-link-btn" id="btnReplanOnlyPref" title="清空非偏爱加点并仅围绕偏爱节点求解全局最优树">仅按偏爱重算</button>
+                      <button type="button" class="text-link-btn" id="btnExtractPreferred" title="将当前主树与武器组 I/II/III 已点亮的核心/基石/珠宝孔一键提取为对应组的 ★ 偏爱">提取已点</button>
+                      <button type="button" class="text-link-btn" id="btnReplanOnlyPref" title="清空非偏爱加点并围绕主树与各武器组偏爱联合求解全局最优路线">仅按偏爱重算</button>
                       <button type="button" class="text-link-btn danger" id="btnClearPreferred">清空偏爱</button>
                     </div>
                   </div>
+                  <div id="prefTargetModeBar" class="pref-target-mode-bar"></div>
                   <div id="preferredList" class="pop-scroll-list"></div>
                 </div>
               </div>
@@ -700,7 +702,7 @@
         <div class="settings-group">
           <div class="settings-group-title" id="lblSetAbout">关于与 1.0 数据校验</div>
           <div class="about-box">
-            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v15.0.0</span></div>
+            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v16.0.0</span></div>
             <div class="muted-small" id="lblAboutDesc">基于流放之路2 1.0.0c（瓦爾克拉斯征服者 / Conquerors of Wraeclast）正式版最新角色天赋数据构建：主树 4,476 节点、连通珠宝孔 60 个（S01–S60）、基石天赋 38 个、已按 1.0.0c 补丁移除宏偉巨劍（#58815⇄#37084）跳点漏洞连线、完整支持全图合法跳点机制（虛實交織 805 中圈、道路探求者 / 人格分裂跨职业第二起点、從無到有、受控的蛻變 8 环）、条件与隐藏天赋全量收录、可涂油核心天赋 960 个、已开放升华岛 27 座；范围珠宝半径已按 1.0 补丁全局 -30% 与 PoB2 世界坐标 ×1.2 精确校准。</div>
             <div class="about-actions">
               <button type="button" id="btnSettingsOpenDir" class="ctrl-btn small">打开本地数据目录</button>

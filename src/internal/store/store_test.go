@@ -61,6 +61,11 @@ func TestPlanCodeRoundTripWithExtraStartsAndWeaponSets(t *testing.T) {
 			"2": {"2001"},
 			"3": {"3001", "3002", "3003"},
 		},
+		WeaponSetPreferred: map[string][]string{
+			"1": {"1002"},
+			"2": {"2001"},
+			"3": {"3003"},
+		},
 	}
 	code, err := EncodePlanCode(in)
 	if err != nil {
@@ -78,6 +83,9 @@ func TestPlanCodeRoundTripWithExtraStartsAndWeaponSets(t *testing.T) {
 	}
 	if !reflect.DeepEqual(out.WeaponSets, in.WeaponSets) {
 		t.Fatalf("WeaponSets mismatch: got %v want %v", out.WeaponSets, in.WeaponSets)
+	}
+	if !reflect.DeepEqual(out.WeaponSetPreferred, in.WeaponSetPreferred) {
+		t.Fatalf("WeaponSetPreferred mismatch: got %v want %v", out.WeaponSetPreferred, in.WeaponSetPreferred)
 	}
 }
 
@@ -108,5 +116,35 @@ func TestPoBCodeRoundTrip(t *testing.T) {
 	}
 	if len(got.WeaponSets["3"]) != 1 || got.WeaponSets["3"][0] != "24825" {
 		t.Fatalf("expected weaponSet3=[24825], got %+v", got.WeaponSets)
+	}
+}
+
+func TestOfficialPoB2ChildWeaponSetElementsDecode(t *testing.T) {
+	xmlInput := `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="94" targetVersion="0_1" className="Duelist" ascendClassName="Master at Arms"/>
+  <Tree activeSpec="1">
+    <Spec treeVersion="1_0" classId="3" ascendClassId="1" nodes="59915,32349,50042,19337,13708,42813">
+      <WeaponSet1 nodes="19337"/>
+      <WeaponSet2 nodes="13708"/>
+      <WeaponSet3 nodes="42813"/>
+    </Spec>
+  </Tree>
+</PathOfBuilding2>`
+	got, err := DecodePoBInput(context.Background(), xmlInput)
+	if err != nil {
+		t.Fatalf("DecodePoBInput XML: %v", err)
+	}
+	if got.ClassID != 3 || got.AscendClassID != 1 || got.TreeVersion != "1_0" {
+		t.Fatalf("unexpected header: %+v", got)
+	}
+	wantShared := []string{"59915", "32349", "50042"}
+	if !reflect.DeepEqual(got.Nodes, wantShared) {
+		t.Fatalf("expected shared Nodes=%v, got %v", wantShared, got.Nodes)
+	}
+	if !reflect.DeepEqual(got.WeaponSets["1"], []string{"19337"}) ||
+		!reflect.DeepEqual(got.WeaponSets["2"], []string{"13708"}) ||
+		!reflect.DeepEqual(got.WeaponSets["3"], []string{"42813"}) {
+		t.Fatalf("unexpected WeaponSets: %+v", got.WeaponSets)
 	}
 }

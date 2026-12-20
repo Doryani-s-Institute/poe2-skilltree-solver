@@ -1,12 +1,12 @@
-/* PoE2 Passive Solver — Nearby High-Value Notables Recommender (v15)
- * Runs fast multi-source BFS from current allocated tree (up to 5 hops) to surface
- * the cheapest reachable Notables & Keystones with instant keyword filtering and path preview.
+/* PoE2 Passive Solver — Nearby High-Value Notables Recommender (v16)
+ * Runs fast multi-source BFS from current allocated tree (or Main + Active Weapon Set I/II/III!)
+ * up to 5 hops to surface the cheapest reachable Notables & Keystones with instant keyword filtering and path preview.
  */
 (function (global) {
   "use strict";
 
   function computeNearbyNotables(ctx, maxHops = 4, keyword = "") {
-    const { tree, adj, rootSet, allocatedSet, allowNode, isCondOk, resolveView } = ctx;
+    const { tree, adj, rootSet, allocatedSet, forbidSet, excludeKeystones, allowNode, isCondOk, resolveView } = ctx;
     const base = new Set([...rootSet, ...allocatedSet]);
     const dist = new Map();
     const prev = new Map();
@@ -27,14 +27,15 @@
       if (!nbs) continue;
       for (let i = 0; i < nbs.length; i++) {
         const v = nbs[i];
-        if (dist.has(v) || !allowNode(v) || !isCondOk(v)) continue;
+        if (dist.has(v) || (forbidSet && forbidSet.has(v)) || !allowNode(v) || !isCondOk(v)) continue;
         const nd = tree.nodes[v];
         if (!nd || nd.refOnly) continue;
+        if (excludeKeystones && (nd.kind === "keystone" || nd.kind === "jewel")) continue;
         dist.set(v, du + 1);
         prev.set(v, u);
         q.push(v);
 
-        if (nd.kind === "notable" || nd.kind === "keystone") {
+        if (nd.kind === "notable" || (!excludeKeystones && nd.kind === "keystone")) {
           const view = resolveView(v);
           const name = view.name || "";
           const stats = view.stats || [];

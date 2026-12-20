@@ -15,6 +15,7 @@ import (
 var (
 	ErrInvalidClass      = errors.New("invalid class id")
 	ErrUnreachableTarget = errors.New("preferred node cannot reach class start")
+	ErrWeaponSetBudget   = errors.New("weapon set passive budget exceeded")
 	ErrCanceled          = errors.New("generation canceled")
 )
 
@@ -127,19 +128,23 @@ func (g *Graph) edgeGeoTie(aID, bID string) int64 {
 }
 
 type SolveRequest struct {
-	ClassID          int      `json:"classId"`
-	ExtraStartNodes  []string `json:"extraStartNodes,omitempty"`
-	AllowOracle      bool     `json:"allowOracle"`
-	KeepAllocated    bool     `json:"keepAllocated"`
-	Allocated        []string `json:"allocated"`
-	Preferred        []string `json:"preferred"`
-	RemoteAllocated  []string `json:"remoteAllocated,omitempty"`
-	RemoteEligible   []string `json:"remoteEligible,omitempty"`
-	RequiredSockets  []string `json:"requiredSockets,omitempty"`
-	Mode             string   `json:"mode,omitempty"`             // "" / "min_points" (default) or "max_jewels"
-	MaxExtraPerJewel int      `json:"maxExtraPerJewel,omitempty"` // default 3 (accept <= B extra passive points per gained jewel socket)
-	PointCap         int      `json:"pointCap,omitempty"`         // default 123
-	Variation        int      `json:"variation,omitempty"`        // 0 = best, >=1 = explore alternative jewel corridors
+	ClassID            int                 `json:"classId"`
+	ExtraStartNodes    []string            `json:"extraStartNodes,omitempty"`
+	AllowOracle        bool                `json:"allowOracle"`
+	KeepAllocated      bool                `json:"keepAllocated"`
+	Allocated          []string            `json:"allocated"`
+	Preferred          []string            `json:"preferred"`
+	WeaponSets         map[string][]string `json:"weaponSets,omitempty"`
+	WeaponSetPreferred map[string][]string `json:"weaponSetPreferred,omitempty"`
+	WeaponSetBudget    int                 `json:"weaponSetBudget,omitempty"` // default 24 (30 Manifold Master, 124 Weapon Master)
+	MaxWeaponSets      int                 `json:"maxWeaponSets,omitempty"`   // default 2 (3 Manifold Master)
+	RemoteAllocated    []string            `json:"remoteAllocated,omitempty"`
+	RemoteEligible     []string            `json:"remoteEligible,omitempty"`
+	RequiredSockets    []string            `json:"requiredSockets,omitempty"`
+	Mode               string              `json:"mode,omitempty"`             // "" / "min_points" (default) or "max_jewels"
+	MaxExtraPerJewel   int                 `json:"maxExtraPerJewel,omitempty"` // default 3 (accept <= B extra passive points per gained jewel socket)
+	PointCap           int                 `json:"pointCap,omitempty"`         // default 123
+	Variation          int                 `json:"variation,omitempty"`        // 0 = best, >=1 = explore alternative jewel corridors
 }
 
 type ProgressUpdate struct {
@@ -149,17 +154,20 @@ type ProgressUpdate struct {
 }
 
 type SolveResult struct {
-	Allocated       []string `json:"allocated"`
-	RemoteAllocated []string `json:"remoteAllocated,omitempty"`
-	AddedPoints     int      `json:"addedPoints"`
-	TotalPoints     int      `json:"totalPoints"`
-	Exact           bool     `json:"exact"`
-	ElapsedMs       int64    `json:"elapsedMs"`
-	Mode            string   `json:"mode,omitempty"`
-	BaselinePoints  int      `json:"baselinePoints,omitempty"`
-	BaselineJewels  int      `json:"baselineJewels,omitempty"`
-	TotalJewels     int      `json:"totalJewels,omitempty"`
-	GainedJewels    []string `json:"gainedJewels,omitempty"`
+	Allocated          []string            `json:"allocated"`
+	WeaponSets         map[string][]string `json:"weaponSets,omitempty"`
+	RemoteAllocated    []string            `json:"remoteAllocated,omitempty"`
+	AddedPoints        int                 `json:"addedPoints"`
+	TotalPoints        int                 `json:"totalPoints"`
+	EffectivePoints    int                 `json:"effectivePoints,omitempty"`
+	MaxWeaponSetPoints int                 `json:"maxWeaponSetPoints,omitempty"`
+	Exact              bool                `json:"exact"`
+	ElapsedMs          int64               `json:"elapsedMs"`
+	Mode               string              `json:"mode,omitempty"`
+	BaselinePoints     int                 `json:"baselinePoints,omitempty"`
+	BaselineJewels     int                 `json:"baselineJewels,omitempty"`
+	TotalJewels        int                 `json:"totalJewels,omitempty"`
+	GainedJewels       []string            `json:"gainedJewels,omitempty"`
 }
 
 func (g *Graph) buildRootSet(startNode string, extraStarts []string) map[string]bool {
@@ -357,16 +365,26 @@ func (g *Graph) ShortestPath(classID int, allowOracle bool, allocated []string, 
 	return path, nil
 }
 
-// Solve routes either in standard minimum-points mode ("min_points") or jewel-seeking mode ("max_jewels").
+// Solve routes either in standard minimum-points mode ("min_points") or jewel-seeking mode ("max_jewels"),
+// and jointly optimizes shared trunk + weapon-set branches whenever weapon-set targets are present.
 func (g *Graph) Solve(ctx context.Context, req SolveRequest, onProgress func(ProgressUpdate)) (*SolveResult, error) {
+	if g.hasWeaponSetTargets(req) {
+		return g.solveWithWeaponSets(ctx, req, onProgress)
+	}
 	if req.Mode == "max_jewels" {
-		return g.solveMaxJewels(ctx, req, onProgress)
+		res, err := g.solveMaxJewels(ctx, req, onProgress)
+		if err != nil {
+			return nil, err
+		}
+		res.EffectivePoints = res.TotalPoints
+		return res, nil
 	}
 	res, err := g.solveCore(ctx, req, nil, onProgress)
 	if err != nil {
 		return nil, err
 	}
 	res.Mode = "min_points"
+	res.EffectivePoints = res.TotalPoints
 	res.TotalJewels = g.countJewelSockets(res.Allocated)
 	res.BaselinePoints = res.TotalPoints
 	res.BaselineJewels = res.TotalJewels
@@ -1473,6 +1491,16 @@ func (g *Graph) solveCore(
 	customNodeCosts map[string]int64,
 	onProgress func(ProgressUpdate),
 ) (*SolveResult, error) {
+	return g.solveCoreWithForbid(ctx, req, customNodeCosts, nil, onProgress)
+}
+
+func (g *Graph) solveCoreWithForbid(
+	ctx context.Context,
+	req SolveRequest,
+	customNodeCosts map[string]int64,
+	forbidNodes map[string]bool,
+	onProgress func(ProgressUpdate),
+) (*SolveResult, error) {
 	t0 := time.Now()
 	report := func(stage string, pct float64) {
 		if onProgress != nil {
@@ -1687,7 +1715,7 @@ func (g *Graph) solveCore(
 	for head := 0; head < len(bfs); head++ {
 		u := bfs[head]
 		for _, v := range g.Adj[u] {
-			if vis[v] || !g.IsNodeAllowed(v, startNode, req.AllowOracle) || !g.IsCondSatisfied(v, plannedSet) {
+			if vis[v] || (forbidNodes != nil && forbidNodes[v] && !baseRoot[v]) || !g.IsNodeAllowed(v, startNode, req.AllowOracle) || !g.IsCondSatisfied(v, plannedSet) {
 				continue
 			}
 			vis[v] = true

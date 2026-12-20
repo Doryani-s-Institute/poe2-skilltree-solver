@@ -115,6 +115,10 @@ type poe2j2Payload struct {
 	Ch  map[string]string         `json:"ch,omitempty"`
 	Jw  []store.JewelSocketConfig `json:"jw,omitempty"`
 	An  string                    `json:"an,omitempty"`
+	ES  []string                  `json:"es,omitempty"`
+	RS  []string                  `json:"rs,omitempty"`
+	WS  map[string][]string       `json:"ws,omitempty"`
+	WSP map[string][]string       `json:"wsp,omitempty"`
 }
 
 func findWorkspaceRoot() string {
@@ -230,6 +234,10 @@ func findLatestHTML(solverDir string) (string, int) {
 		}
 	}
 	if bestVer < 0 {
+		idxPath := filepath.Join(solverDir, "index.html")
+		if st, err := os.Stat(idxPath); err == nil && !st.IsDir() {
+			return idxPath, 0
+		}
 		return "", 0
 	}
 	return bestPath, bestVer
@@ -334,6 +342,10 @@ func encodePOE2J2(pl store.Plan) (string, error) {
 		Ch:  pl.Choices,
 		Jw:  pl.ActiveJewels,
 		An:  pl.AnointedNodeID,
+		ES:  pl.ExtraStartNodes,
+		RS:  pl.RequiredSockets,
+		WS:  pl.WeaponSets,
+		WSP: pl.WeaponSetPreferred,
 	}
 	if sp.A == nil {
 		sp.A = []string{}
@@ -371,19 +383,23 @@ func decodeAnyPlanCode(code string) (store.Plan, string, error) {
 			sp.Ch = map[string]string{}
 		}
 		return store.Plan{
-			Name:           sp.N,
-			Version:        sp.V,
-			ClassID:        sp.C,
-			AscID:          sp.Asc,
-			AllowOracle:    sp.O,
-			Baryanic:       sp.Bar,
-			Allocated:      sp.A,
-			RemoteOrigins:  sp.RO,
-			AscAllocated:   sp.AA,
-			Preferred:      sp.P,
-			Choices:        sp.Ch,
-			ActiveJewels:   sp.Jw,
-			AnointedNodeID: sp.An,
+			Name:               sp.N,
+			Version:            sp.V,
+			ClassID:            sp.C,
+			AscID:              sp.Asc,
+			AllowOracle:        sp.O,
+			Baryanic:           sp.Bar,
+			Allocated:          sp.A,
+			RemoteOrigins:      sp.RO,
+			AscAllocated:       sp.AA,
+			Preferred:          sp.P,
+			Choices:            sp.Ch,
+			ActiveJewels:       sp.Jw,
+			AnointedNodeID:     sp.An,
+			ExtraStartNodes:    sp.ES,
+			RequiredSockets:    sp.RS,
+			WeaponSets:         sp.WS,
+			WeaponSetPreferred: sp.WSP,
 		}, "POE2J2", nil
 	}
 	pl, err := store.DecodePlanCode(clean)
@@ -645,6 +661,11 @@ func cmdSolve(lc *loadedContext, args []string) int {
 	keepAlloc := fs.Bool("keep-allocated", false, "keep existing allocated nodes")
 	allocatedCSV := fs.String("allocated", "", "comma-separated allocated node IDs or S-codes")
 	preferredCSV := fs.String("preferred", "", "comma-separated preferred target node IDs or S-codes")
+	ws1PrefCSV := fs.String("ws1-preferred", "", "comma-separated Weapon Set I preferred node IDs")
+	ws2PrefCSV := fs.String("ws2-preferred", "", "comma-separated Weapon Set II preferred node IDs")
+	ws3PrefCSV := fs.String("ws3-preferred", "", "comma-separated Weapon Set III preferred node IDs")
+	wsBudget := fs.Int("ws-budget", 0, "weapon set passive budget (default 24; 30 Manifold Master; 124 Weapon Master)")
+	maxWS := fs.Int("max-ws", 0, "max weapon sets (2 or 3)")
 	reqSocketsCSV := fs.String("required-sockets", "", "comma-separated required socket IDs or S-codes")
 	remoteEligCSV := fs.String("remote-eligible", "", "comma-separated nodes eligible for 1-pt remote allocation")
 	attrChoice := fs.String("attr-choice", "str", "default attribute choice for +5 travel nodes in share code: str|dex|int|none")
@@ -679,19 +700,48 @@ func cmdSolve(lc *loadedContext, args []string) int {
 		for i, v := range req.RequiredSockets {
 			req.RequiredSockets[i] = resolveNodeToken(lc, v)
 		}
+		for k, list := range req.WeaponSetPreferred {
+			for i, v := range list {
+				req.WeaponSetPreferred[k][i] = resolveNodeToken(lc, v)
+			}
+		}
+		for k, list := range req.WeaponSets {
+			for i, v := range list {
+				req.WeaponSets[k][i] = resolveNodeToken(lc, v)
+			}
+		}
 	} else {
+		var wsp map[string][]string
+		w1 := parseCSVTokens(lc, *ws1PrefCSV)
+		w2 := parseCSVTokens(lc, *ws2PrefCSV)
+		w3 := parseCSVTokens(lc, *ws3PrefCSV)
+		if len(w1) > 0 || len(w2) > 0 || len(w3) > 0 {
+			wsp = map[string][]string{}
+			if len(w1) > 0 {
+				wsp["1"] = w1
+			}
+			if len(w2) > 0 {
+				wsp["2"] = w2
+			}
+			if len(w3) > 0 {
+				wsp["3"] = w3
+			}
+		}
 		req = solver.SolveRequest{
-			ClassID:          *classID,
-			AllowOracle:      *allowOracle,
-			KeepAllocated:    *keepAlloc,
-			Allocated:        parseCSVTokens(lc, *allocatedCSV),
-			Preferred:        parseCSVTokens(lc, *preferredCSV),
-			RequiredSockets:  parseCSVTokens(lc, *reqSocketsCSV),
-			RemoteEligible:   parseCSVTokens(lc, *remoteEligCSV),
-			Mode:             *mode,
-			MaxExtraPerJewel: *maxExtra,
-			PointCap:         *pointCap,
-			Variation:        *variation,
+			ClassID:            *classID,
+			AllowOracle:        *allowOracle,
+			KeepAllocated:      *keepAlloc,
+			Allocated:          parseCSVTokens(lc, *allocatedCSV),
+			Preferred:          parseCSVTokens(lc, *preferredCSV),
+			WeaponSetPreferred: wsp,
+			WeaponSetBudget:    *wsBudget,
+			MaxWeaponSets:      *maxWS,
+			RequiredSockets:    parseCSVTokens(lc, *reqSocketsCSV),
+			RemoteEligible:     parseCSVTokens(lc, *remoteEligCSV),
+			Mode:               *mode,
+			MaxExtraPerJewel:   *maxExtra,
+			PointCap:           *pointCap,
+			Variation:          *variation,
 		}
 	}
 
@@ -711,17 +761,26 @@ func cmdSolve(lc *loadedContext, args []string) int {
 				choices[id] = *attrChoice
 			}
 		}
+		for _, list := range res.WeaponSets {
+			for _, id := range list {
+				if rn := lc.Raw.Nodes[id]; rn != nil && rn.IsAttr {
+					choices[id] = *attrChoice
+				}
+			}
+		}
 	}
 	pl := store.Plan{
-		Name:          *planName,
-		Version:       "1.0",
-		ClassID:       req.ClassID,
-		AscID:         *ascID,
-		AllowOracle:   req.AllowOracle,
-		Allocated:     res.Allocated,
-		Preferred:     req.Preferred,
-		Choices:       choices,
-		ActiveJewels:  []store.JewelSocketConfig{},
+		Name:               *planName,
+		Version:            "1.0",
+		ClassID:            req.ClassID,
+		AscID:              *ascID,
+		AllowOracle:        req.AllowOracle,
+		Allocated:          res.Allocated,
+		Preferred:          req.Preferred,
+		WeaponSets:         res.WeaponSets,
+		WeaponSetPreferred: req.WeaponSetPreferred,
+		Choices:            choices,
+		ActiveJewels:       []store.JewelSocketConfig{},
 	}
 	j2, _ := encodePOE2J2(pl)
 	p2, _ := store.EncodePlanCode(pl)

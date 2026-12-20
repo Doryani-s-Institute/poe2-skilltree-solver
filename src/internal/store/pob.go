@@ -40,6 +40,10 @@ type PoBExportRequest struct {
 
 var pobbinURLRe = regexp.MustCompile(`(?i)(?:https?://)?(?:www\.)?pobb\.in/([A-Za-z0-9_-]{4,32})`)
 
+type pobWeaponSetElem struct {
+	Nodes string `xml:"nodes,attr"`
+}
+
 type pobXMLRoot struct {
 	Build struct {
 		ClassName       string `xml:"className,attr"`
@@ -48,14 +52,17 @@ type pobXMLRoot struct {
 	Tree struct {
 		ActiveSpec int `xml:"activeSpec,attr"`
 		Specs      []struct {
-			Title         string `xml:"title,attr"`
-			TreeVersion   string `xml:"treeVersion,attr"`
-			ClassID       string `xml:"classId,attr"`
-			AscendClassID string `xml:"ascendClassId,attr"`
-			Nodes         string `xml:"nodes,attr"`
-			WeaponSet1    string `xml:"weaponSet1,attr"`
-			WeaponSet2    string `xml:"weaponSet2,attr"`
-			WeaponSet3    string `xml:"weaponSet3,attr"`
+			Title         string           `xml:"title,attr"`
+			TreeVersion   string           `xml:"treeVersion,attr"`
+			ClassID       string           `xml:"classId,attr"`
+			AscendClassID string           `xml:"ascendClassId,attr"`
+			Nodes         string           `xml:"nodes,attr"`
+			WeaponSet1    string           `xml:"weaponSet1,attr"`
+			WeaponSet2    string           `xml:"weaponSet2,attr"`
+			WeaponSet3    string           `xml:"weaponSet3,attr"`
+			WS1Elem       pobWeaponSetElem `xml:"WeaponSet1"`
+			WS2Elem       pobWeaponSetElem `xml:"WeaponSet2"`
+			WS3Elem       pobWeaponSetElem `xml:"WeaponSet3"`
 		} `xml:"Spec"`
 	} `xml:"Tree"`
 }
@@ -68,7 +75,7 @@ func fetchPoBBinRaw(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", "poe2-passive-solver/15")
+	req.Header.Set("User-Agent", "poe2-passive-solver/16")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("failed to fetch pobb.in/%s: %w", id, err)
@@ -172,18 +179,44 @@ func DecodePoBInput(ctx context.Context, input string) (*PoBImportResult, error)
 		}
 	}
 
+	mergeCSV := func(a, b string) []string {
+		if strings.TrimSpace(a) == "" {
+			return parseNodeListCSV(b)
+		}
+		if strings.TrimSpace(b) == "" {
+			return parseNodeListCSV(a)
+		}
+		return parseNodeListCSV(a + "," + b)
+	}
 	ws := map[string][]string{}
-	if w1 := parseNodeListCSV(spec.WeaponSet1); len(w1) > 0 {
+	if w1 := mergeCSV(spec.WS1Elem.Nodes, spec.WeaponSet1); len(w1) > 0 {
 		ws["1"] = w1
 	}
-	if w2 := parseNodeListCSV(spec.WeaponSet2); len(w2) > 0 {
+	if w2 := mergeCSV(spec.WS2Elem.Nodes, spec.WeaponSet2); len(w2) > 0 {
 		ws["2"] = w2
 	}
-	if w3 := parseNodeListCSV(spec.WeaponSet3); len(w3) > 0 {
+	if w3 := mergeCSV(spec.WS3Elem.Nodes, spec.WeaponSet3); len(w3) > 0 {
 		ws["3"] = w3
 	}
 	if len(ws) == 0 {
 		ws = nil
+	}
+
+	// Official PoB2 includes all WeaponSet1/2/3 node IDs inside <Spec nodes="..."> as well.
+	// Subtract WeaponSet1/2/3 IDs from Nodes so Nodes holds shared main + ascendancy passives
+	// and WeaponSets["1"/"2"/"3"] holds each set's exclusive passives cleanly.
+	wsMembership := make(map[string]bool, 96)
+	for _, k := range []string{"1", "2", "3"} {
+		for _, id := range ws[k] {
+			wsMembership[id] = true
+		}
+	}
+	rawNodes := parseNodeListCSV(spec.Nodes)
+	sharedNodes := make([]string, 0, len(rawNodes))
+	for _, id := range rawNodes {
+		if !wsMembership[id] {
+			sharedNodes = append(sharedNodes, id)
+		}
 	}
 
 	return &PoBImportResult{
@@ -192,14 +225,48 @@ func DecodePoBInput(ctx context.Context, input string) (*PoBImportResult, error)
 		AscendClassID: aid,
 		ClassName:     strings.TrimSpace(doc.Build.ClassName),
 		AscendName:    strings.TrimSpace(doc.Build.AscendClassName),
-		Nodes:         parseNodeListCSV(spec.Nodes),
+		Nodes:         sharedNodes,
 		WeaponSets:    ws,
 		TreeVersion:   strings.TrimSpace(spec.TreeVersion),
 	}, nil
 }
 
 func EncodePoBCode(req PoBExportRequest) (string, error) {
-	nodes := append([]string(nil), req.Nodes...)
+	// Official PoB2 1.0 (<Spec treeVersion="1_0" nodes="...">) expects Spec.nodes to include
+	// all shared + ascendancy + weapon-set node IDs, and stores per-set assignments in
+	// child elements <WeaponSet1 nodes="..."/>, <WeaponSet2 nodes="..."/>, <WeaponSet3 nodes="..."/>.
+	nodeSeen := make(map[string]bool, len(req.Nodes)+64)
+	var nodes []string
+	for _, rawID := range req.Nodes {
+		id := strings.TrimSpace(rawID)
+		if id != "" && !nodeSeen[id] {
+			nodeSeen[id] = true
+			nodes = append(nodes, id)
+		}
+	}
+	var wsChildren strings.Builder
+	for _, k := range []string{"1", "2", "3"} {
+		if len(req.WeaponSets[k]) > 0 {
+			seenSet := make(map[string]bool, len(req.WeaponSets[k]))
+			var cp []string
+			for _, rawID := range req.WeaponSets[k] {
+				id := strings.TrimSpace(rawID)
+				if id == "" || seenSet[id] {
+					continue
+				}
+				seenSet[id] = true
+				cp = append(cp, id)
+				if !nodeSeen[id] {
+					nodeSeen[id] = true
+					nodes = append(nodes, id)
+				}
+			}
+			if len(cp) > 0 {
+				sort.Strings(cp)
+				wsChildren.WriteString(fmt.Sprintf(`<WeaponSet%s nodes="%s"/>`, k, strings.Join(cp, ",")))
+			}
+		}
+	}
 	sort.Strings(nodes)
 	title := strings.TrimSpace(req.BuildName)
 	if title == "" {
@@ -220,22 +287,24 @@ func EncodePoBCode(req PoBExportRequest) (string, error) {
 		return b.String()
 	}
 
-	var wsAttrs strings.Builder
-	for _, k := range []string{"1", "2", "3"} {
-		if len(req.WeaponSets[k]) > 0 {
-			cp := append([]string(nil), req.WeaponSets[k]...)
-			sort.Strings(cp)
-			wsAttrs.WriteString(fmt.Sprintf(` weaponSet%s="%s"`, k, strings.Join(cp, ",")))
-		}
+	specXML := fmt.Sprintf(
+		`<Spec title="%s" treeVersion="1_0" classId="%d" ascendClassId="%d" nodes="%s"/>`,
+		esc(title), req.ClassID, req.AscendClassID, strings.Join(nodes, ","),
+	)
+	if wsChildren.Len() > 0 {
+		specXML = fmt.Sprintf(
+			`<Spec title="%s" treeVersion="1_0" classId="%d" ascendClassId="%d" nodes="%s">%s</Spec>`,
+			esc(title), req.ClassID, req.AscendClassID, strings.Join(nodes, ","), wsChildren.String(),
+		)
 	}
 
 	xmlStr := fmt.Sprintf(
 		`<?xml version="1.0" encoding="UTF-8"?>`+"\n"+
-			`<PathOfBuilding>`+
-			`<Build level="100" className="%s" ascendClassName="%s"/>`+
-			`<Tree activeSpec="1"><Spec title="%s" treeVersion="0_5" classId="%d" ascendClassId="%d" nodes="%s"%s/></Tree>`+
-			`</PathOfBuilding>`,
-		esc(clsName), esc(ascName), esc(title), req.ClassID, req.AscendClassID, strings.Join(nodes, ","), wsAttrs.String(),
+			`<PathOfBuilding2>`+
+			`<Build level="100" targetVersion="0_1" className="%s" ascendClassName="%s"/>`+
+			`<Tree activeSpec="1">%s</Tree>`+
+			`</PathOfBuilding2>`,
+		esc(clsName), esc(ascName), specXML,
 	)
 
 	var buf bytes.Buffer

@@ -1,14 +1,30 @@
-# PoE2 1.0 角色天赋最优路线求解器 (v15)
+# PoE2 1.0 角色天赋最优路线求解器 (v16)
 
 参考 `mygo-atlas` 的三栏桌面交互逻辑与 `poe2-1.0-skilltree-bilingual` 的清爽画布渲染构建的《流放之路2》（Path of Exile 2）1.0.0c「瓦爾克拉斯征服者」（Conquerors of Wraeclast）**角色被动天赋树最优路线求解器与珠宝范围模拟器**。
 
 ## 产物入口
 
-- **v15 免安装桌面版（单文件原生窗口，推荐）**：`poe2-passive-solver_v15.exe`
-  - 基于 `github.com/egoist/mygo` + WebView2 打包，内置 Go 多核精确 Steiner 树路线求解引擎，v15 全新支持 **PoB2 / `pobb.in` 双向导入导出**、**武器套裝天赋组 I/II/III（決鬥者 · 萬兵之主 `多重大師 #50042` 解锁第 3 组 + 6 点 = 30 点，女巫獵人 `武器大師 #8272` 124 点）**、**「⚡ 顺路大点」1–5 点高性价比推荐面板**，以及前端 4 模块拆分、浏览器端小目标精确 Dreyfus-Wagner + 3-Star Hub Relocation 和全量方案码持久化。
-- **v15 离线单文件网页版**：`poe2-passive-solver_v15.html`
-  - 内联全量 1.0 正式版三语角色天赋数据、4 个独立模块化前端引擎（`solver_browser.js` / `pob_codec.js` / `weapon_sets.js` / `nearby_notables.js`）与 4 张官方 WebP 雪碧图，无需任何后端服务即可离线双击运行。
-- **历史基线保留**：`poe2-passive-solver_v14.exe`、`poe2-passive-solver_v14.html`、`poe2-passive-solver_v13.exe`、`poe2-passive-solver_v13.html` … `poe2-passive-solver_v1.exe`、`poe2-passive-solver_v1.html`（按版本规范独立保留）。
+- **v16 免安装桌面版（单文件原生窗口，推荐）**：`poe2-passive-solver_v16.exe`
+  - 基于 `github.com/egoist/mygo` + WebView2 打包，内置 Go 多核精确 Steiner 树与多武器组联合路线求解引擎；v16 全新支持 **武器组 I / II / III 独立 `★ 偏爱` 设置与共享主干 + 多武器组互斥分支联合最优规划**、**官方 PoB2 1.0 `<WeaponSet1/2/3 nodes="..."/>` 完整双向兼容**、**一键从已点天赋提取主树+各组偏爱**，以及各组叠加属性实时检视。
+- **v16 离线单文件网页版**：`poe2-passive-solver_v16.html`
+  - 内联全量 1.0 正式版三语角色天赋数据、4 个独立模块化前端引擎（`solver_browser.js` / `pob_codec.js` / `weapon_sets.js` / `nearby_notables.js`）与 4 张官方 WebP 雪碧图，无需任何后端服务即可离线双击运行（浏览器端同样内置完整的多武器组联合 Steiner 求解器）。
+- **历史基线保留**：`poe2-passive-solver_v15.exe`、`poe2-passive-solver_v15.html`、`poe2-passive-solver_v14.exe`、`poe2-passive-solver_v14.html` … `poe2-passive-solver_v1.exe`、`poe2-passive-solver_v1.html`（按版本规范独立保留）。
+
+## v16 新增：武器组 I / II / III 独立 `★ 偏爱` 设置 · 共享主干+多武器组联合路线求解 · 官方 PoB2 1.0 `<WeaponSet>` 完整兼容
+
+1. **按武器组独立设置 `★ 偏爱`（`主樹` / `組I` / `組II` / `組III` 互斥归属与画布分色星标）**
+   - 切换工具栏 `[主樹 | 組I | 組II | 組III]`（或 `偏爱` 弹窗内的目标组胶囊）后，使用 `Ctrl + 左键`、搜索结果 `★`、详情弹窗、顺路大点抽屉或隐藏天赋抽屉标记偏爱时，自动设为**当前选中武器组的专属 `★ 偏爱`**（若节点原属其他组偏爱则一键迁移归属）。
+   - 严格遵循 PoE2 1.0 底层规则（对齐官方 PoB2 `PassiveSpec.lua`）：**基石天赋（Keystone）与珠宝插槽（Jewel Socket）不可由武器套装点数分配**，在武器组模式下标记时会自动归入共享主树偏爱并提示说明。
+   - 画布渲染升级：共享主树偏爱保持金色星标 `★`；`組I` / `組II` / `組III` 专属偏爱分别以 **珊瑚红 `★I` / 翡翠绿 `★II` / 天蓝 `★III`** 双徽章清晰标注（含 4K PNG 导出）；`偏爱` 弹窗按组分栏展示，支持行内 `[主 | I | II | III]` 一键换组与 **「提取已点」**（一键把当前主树核心/基石/珠宝孔及各武器组已点大点提取为对应组偏爱）。
+2. **共享主干 + 多武器组互斥分支联合路线求解器（Go 桌面端 / CLI / 离线浏览器双端同源）**
+   - 针对「特定武器组只需要特定大点效果（如組 I 纯机动攻速、組 II 双手流血爆发含减攻速词条、組 III 持续时间与冷却恢复，负面效果绝不跨组污染）」的实战构筑逻辑，联合求解共享主干 $M$ 与各组专属分支 $W_1, W_2, W_3$：
+     - **目标函数**：在满足 $|W_k| \le B_{\text{ws}}$（默认 `24` 点；萬兵之主 `多重大師 #50042` `30` 点；女巫獵人 `武器大師 #8272` `124` 点）及 $M, W_1, W_2, W_3$ 两两节点互斥的前提下，最小化角色实际消耗总天赋点 $\text{EffectivePoints} = |M| + \max(|W_1|, |W_2|, |W_3|)$；
+     - **严格专属隔离**：某组单独偏爱的大点严格保留在该武器组分支 $W_k$ 内，绝不误提入共享主树污染其他武器组；仅纯过路走廊小点允许按需提入共享主干 $M$ 或下沉回有余量的非瓶颈武器组以节省总点数；
+     - **局部椭圆邻域剪枝 + 独立下界剪枝**：单组 `≤12` 目标保持精确 Dreyfus-Wagner DP 求解，同时兼容 `最少点数` 与 `◈ 寻孔新路径` 双模式。
+3. **官方 PoB2 1.0 `<WeaponSet1/2/3 nodes="..."/>` XML 格式完整兼容 + 撤销栈与详情面板联动**
+   - 修复官方 PoB2 `0.26.0`（`treeVersion="1_0"`）将武器组节点同时写入 `<Spec nodes="...">` 与子元素 `<WeaponSet1/2/3 nodes="..."/>` 时的导入剥离与导出格式对齐，导出的 PoB2 代码可直通官方 PoB2 / `pob_bridge.cmd` 无损重算；
+   - `Ctrl+Z / Ctrl+Y` 撤销重做栈、`POE2P2:` / `POE2J2:` 方案码与 `passive-solver-cli` 无头 CLI（新增 `--ws1-preferred` / `--ws2-preferred` / `--ws3-preferred` / `--ws-budget` / `--max-ws`）全链路支持 `weaponSets` 与 `weaponSetPreferred`；
+   - 右侧「效果」面板随上方 `[主樹 | 組I | 組II | 組III]` 切换实时叠加统计「主树 + 当前武器组」总属性，「⚡ 顺路大点」同步按「主树 + 当前武器组」推荐并一键点亮至对应组。
 
 ## v15 新增：PoB2 双向导入导出 · 武器套裝 I/II/III（萬兵之主限定 3 组）· 顺路大点推荐 · 三大架构短板修复
 

@@ -1,6 +1,7 @@
-/* PoE2 Passive Solver — Modular PoB2 / pobb.in Bidirectional Codec (v15)
+/* PoE2 Passive Solver — Modular PoB2 / pobb.in Bidirectional Codec (v16)
  * Works 100% offline in modern browsers via native DecompressionStream/CompressionStream("deflate"),
  * and seamlessly delegates to Go backend ImportPoB/ExportPoB when running in desktop EXE.
+ * Supports official PoB2 1.0 <WeaponSet1/2/3 nodes="..."/> child elements as well as legacy attributes.
  */
 (function (global) {
   "use strict";
@@ -10,7 +11,7 @@
   function isPoBInput(raw) {
     const s = String(raw || "").trim();
     if (!s) return false;
-    if (/^POE2P[12]:/i.test(s) || s.includes("#share=")) return false;
+    if (/^POE2[PJ][12]:/i.test(s) || s.includes("#share=")) return false;
     if (POBBIN_RE.test(s)) return true;
     if (s.startsWith("<PathOfBuilding") || s.startsWith("<?xml")) return true;
     return s.length >= 24 && /^[A-Za-z0-9+/_=\-\s]+$/.test(s);
@@ -78,9 +79,14 @@
     if (doc.querySelector("parsererror")) {
       throw new Error("PoB XML 格式解析失败。");
     }
-    const buildEl = doc.querySelector("PathOfBuilding > Build");
-    const treeEl = doc.querySelector("PathOfBuilding > Tree");
-    const specs = treeEl ? Array.from(treeEl.querySelectorAll("Spec")) : [];
+    const rootEl = doc.documentElement;
+    const buildEl =
+      doc.querySelector("PathOfBuilding2 > Build, PathOfBuilding > Build") ||
+      (rootEl ? Array.from(rootEl.children).find((el) => el.tagName === "Build") : null);
+    const treeEl =
+      doc.querySelector("PathOfBuilding2 > Tree, PathOfBuilding > Tree") ||
+      (rootEl ? Array.from(rootEl.children).find((el) => el.tagName === "Tree") : null);
+    const specs = treeEl ? Array.from(treeEl.children).filter((el) => el.tagName === "Spec") : [];
     if (specs.length === 0) {
       throw new Error("PoB 代码中未找到 <Tree><Spec> 天赋树配置。");
     }
@@ -101,10 +107,22 @@
         : "PoB 导入方案");
 
     const weaponSets = {};
+    const wsMembership = new Set();
     for (const k of ["1", "2", "3"]) {
-      const list = parseCSVNodes(spec.getAttribute(`weaponSet${k}`));
-      if (list.length > 0) weaponSets[k] = list;
+      const childEl = spec.querySelector(`WeaponSet${k}`);
+      const childCsv = childEl ? childEl.getAttribute("nodes") || "" : "";
+      const attrCsv = spec.getAttribute(`weaponSet${k}`) || "";
+      const merged = parseCSVNodes([childCsv, attrCsv].filter(Boolean).join(","));
+      if (merged.length > 0) {
+        weaponSets[k] = merged;
+        for (const id of merged) wsMembership.add(id);
+      }
     }
+
+    // Official PoB2 includes all WeaponSet1/2/3 node IDs inside <Spec nodes="..."> too.
+    // Subtract them so `nodes` holds shared main + ascendancy passives cleanly.
+    const rawNodes = parseCSVNodes(spec.getAttribute("nodes"));
+    const sharedNodes = rawNodes.filter((id) => !wsMembership.has(id));
 
     return {
       buildName,
@@ -112,7 +130,7 @@
       ascendClassId,
       className,
       ascendName,
-      nodes: parseCSVNodes(spec.getAttribute("nodes")),
+      nodes: sharedNodes,
       weaponSets: Object.keys(weaponSets).length > 0 ? weaponSets : undefined,
       treeVersion: spec.getAttribute("treeVersion") || "",
     };
@@ -140,20 +158,25 @@
   }
 
   async function encodePoBInBrowser(req) {
-    const nodes = Array.from(new Set(req.nodes || [])).sort();
-    const wsAttrs = [];
+    const nodeSet = new Set((req.nodes || []).map((x) => String(x).trim()).filter(Boolean));
+    const wsChildren = [];
     for (const k of ["1", "2", "3"]) {
-      const list = (req.weaponSets && req.weaponSets[k]) || [];
+      const list = ((req.weaponSets && req.weaponSets[k]) || []).map((x) => String(x).trim()).filter(Boolean);
       if (list.length > 0) {
-        wsAttrs.push(` weaponSet${k}="${Array.from(new Set(list)).sort().join(",")}"`);
+        const uniq = Array.from(new Set(list)).sort();
+        for (const id of uniq) nodeSet.add(id);
+        wsChildren.push(`<WeaponSet${k} nodes="${uniq.join(",")}"/>`);
       }
     }
+    const nodes = Array.from(nodeSet).sort();
+    const specHeader = `<Spec title="${escXML(req.buildName || "PoE2 Passive Solver")}" treeVersion="1_0" classId="${req.classId || 0}" ascendClassId="${req.ascendClassId || 0}" nodes="${nodes.join(",")}"`;
+    const specXml = wsChildren.length > 0 ? `${specHeader}>${wsChildren.join("")}</Spec>` : `${specHeader}/>`;
     const xml =
       `<?xml version="1.0" encoding="UTF-8"?>\n` +
-      `<PathOfBuilding>` +
-      `<Build level="100" className="${escXML(req.className || "Ranger")}" ascendClassName="${escXML(req.ascendName || "None")}"/>` +
-      `<Tree activeSpec="1"><Spec title="${escXML(req.buildName || "PoE2 Passive Solver")}" treeVersion="0_5" classId="${req.classId || 0}" ascendClassId="${req.ascendClassId || 0}" nodes="${nodes.join(",")}"${wsAttrs.join("")}/></Tree>` +
-      `</PathOfBuilding>`;
+      `<PathOfBuilding2>` +
+      `<Build level="100" targetVersion="0_1" className="${escXML(req.className || "Ranger")}" ascendClassName="${escXML(req.ascendName || "None")}"/>` +
+      `<Tree activeSpec="1">${specXml}</Tree>` +
+      `</PathOfBuilding2>`;
     const comp = await zlibDeflate(xml);
     return bytesToB64Url(comp);
   }
