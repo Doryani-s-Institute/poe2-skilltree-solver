@@ -75,7 +75,7 @@ func fetchPoBBinRaw(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", "poe2-passive-solver/16")
+	req.Header.Set("User-Agent", "poe2-passive-solver/17")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("failed to fetch pobb.in/%s: %w", id, err)

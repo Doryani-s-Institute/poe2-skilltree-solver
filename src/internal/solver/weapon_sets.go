@@ -503,8 +503,21 @@ func (g *Graph) solveWeaponSetsCore(
 		for _, a := range alloc {
 			allocMap[a] = true
 		}
-		conn := make(map[string]bool, len(roots)+len(alloc))
-		q := make([]string, 0, len(roots)+len(alloc))
+		// Iteratively filter out any conditional hidden node whose prerequisite gates are not satisfied in allocMap
+		for pass := 0; pass < 4; pass++ {
+			changed := false
+			for a := range allocMap {
+				if !g.IsCondSatisfied(a, allocMap) {
+					delete(allocMap, a)
+					changed = true
+				}
+			}
+			if !changed {
+				break
+			}
+		}
+		conn := make(map[string]bool, len(roots)+len(allocMap))
+		q := make([]string, 0, len(roots)+len(allocMap))
 		for r := range roots {
 			conn[r] = true
 			q = append(q, r)
@@ -513,7 +526,7 @@ func (g *Graph) solveWeaponSetsCore(
 		for h := 0; h < len(q); h++ {
 			u := q[h]
 			for _, v := range g.Adj[u] {
-				if allocMap[v] && !conn[v] {
+				if allocMap[v] && !conn[v] && g.IsNodeAllowed(v, startNode, req.AllowOracle) {
 					conn[v] = true
 					q = append(q, v)
 				}
@@ -655,6 +668,15 @@ func (g *Graph) solveWeaponSetsCore(
 			Allocated:       connMainList,
 			Preferred:       terms,
 		}
+		// Build planned set for conditional-gate check in this branch (connMain U setTargets[k])
+		plannedBranch := make(map[string]bool, len(connMain)+len(setTargets[k]))
+		for m := range connMain {
+			plannedBranch[m] = true
+		}
+		for t := range setTargets[k] {
+			plannedBranch[t] = true
+		}
+
 		// Local neighborhood bounding: prune distant regions of the 4,476-node tree that cannot lie on an optimal branch
 		// between connMain and terms. Keeps Dreyfus-Wagner exact DP on <=12 terminals under ~5ms instead of 500ms!
 		dMain := make(map[string]int, 512)
@@ -671,7 +693,7 @@ func (g *Graph) solveWeaponSetsCore(
 				if _, seen := dMain[v]; seen {
 					continue
 				}
-				if forbid[v] || !g.IsNodeAllowed(v, startNode, req.AllowOracle) {
+				if forbid[v] || !g.IsNodeAllowed(v, startNode, req.AllowOracle) || !g.IsCondSatisfied(v, plannedBranch) {
 					continue
 				}
 				dMain[v] = du + 1
@@ -714,7 +736,7 @@ func (g *Graph) solveWeaponSetsCore(
 				if _, seen := dTerm[v]; seen {
 					continue
 				}
-				if !connMain[v] && (forbid[v] || !g.IsNodeAllowed(v, startNode, req.AllowOracle)) {
+				if !connMain[v] && (forbid[v] || !g.IsNodeAllowed(v, startNode, req.AllowOracle) || !g.IsCondSatisfied(v, plannedBranch)) {
 					continue
 				}
 				dTerm[v] = du + 1
@@ -909,6 +931,9 @@ func (g *Graph) solveWeaponSetsCore(
 		extraCopy := cloneBoolMap(baseCand.extraTerms)
 		for _, s := range stemPath {
 			if !roots[s] {
+				if !g.IsNodeAllowed(s, startNode, req.AllowOracle) || !g.IsCondSatisfied(s, connCopy) {
+					return nil, ErrUnreachableTarget
+				}
 				allocMap[s] = true
 				connCopy[s] = true
 			}
@@ -925,176 +950,153 @@ func (g *Graph) solveWeaponSetsCore(
 
 	report("solving", 22)
 
-	// Bridge cut-vertex safety retry: if a set's target physically cuts the graph with zero bypass, promote the bridge vertex
-	seed0, err0 := evaluateTrunk(nil)
-	if err0 != nil {
-		for guard := 0; guard < 8 && err0 != nil; guard++ {
-			promotedBridge := false
-			for _, k := range activeKeys {
-				for t := range setTargets[k] {
-					p, errP := g.ShortestPath(req.ClassID, req.AllowOracle, req.Allocated, t)
-					if errP != nil {
-						return nil, nil, errP
-					}
-					for _, step := range p {
-						if exK := lockedExclusive[step]; exK != "" && exK != k {
-							delete(setPref[exK], step)
-							delete(setTargets[exK], step)
-							delete(lockedExclusive, step)
-							mainPref[step] = true
-							promotedBridge = true
-						}
-					}
-				}
-			}
-			if !promotedBridge {
-				return nil, nil, err0
-			}
-			seed0, err0 = evaluateTrunk(nil)
-		}
-		if err0 != nil {
-			return nil, nil, err0
-		}
-	}
-
-	best := seed0
-
-	// 2. Discover Macro Shared Corridor Hubs via Union Guide Tree U
-	unionTerms := make(map[string]bool, len(mainPref)+64)
-	for p := range mainPref {
-		unionTerms[p] = true
-	}
-	for _, k := range activeKeys {
-		for t := range setTargets[k] {
-			unionTerms[t] = true
-		}
-	}
-	uReq := SolveRequest{
-		ClassID:         req.ClassID,
-		ExtraStartNodes: req.ExtraStartNodes,
-		AllowOracle:     req.AllowOracle,
-		KeepAllocated:   req.KeepAllocated,
-		Allocated:       req.Allocated,
-		Preferred:       sortedMapKeys(unionTerms),
-		RemoteAllocated: req.RemoteAllocated,
-		RemoteEligible:  req.RemoteEligible,
-		RequiredSockets: req.RequiredSockets,
-	}
+	// 2. Discover Macro Shared Corridor Hubs via Union Guide Tree U FIRST
+	// (Crucial when two weapon sets target notables inside the SAME single-entrance passive cluster:
+	//  seed0 with M=empty has no 2nd disjoint lane into a 1-entrance cluster, whereas Seed 1 promotes the cluster entrance hub!)
 	type sharedHubInfo struct {
 		id   string
 		mask uint8
 		dist int
 	}
-	var sharedHubs []sharedHubInfo
-
-	// Precompute BFS distance from roots avoiding lockedExclusive & unwantedKeystones
-	trunkReachDist := make(map[string]int, len(g.Nodes))
-	{
+	computeSharedHubs := func() ([]sharedHubInfo, map[string]int) {
+		trunkReachCond := cloneBoolMap(mainPref)
+		for km := range keepMain {
+			trunkReachCond[km] = true
+		}
+		reachDist := make(map[string]int, len(g.Nodes))
 		rq := make([]string, 0, len(g.Nodes))
 		for r := range roots {
-			trunkReachDist[r] = 0
+			reachDist[r] = 0
 			rq = append(rq, r)
 		}
 		sort.Strings(rq)
 		for h := 0; h < len(rq); h++ {
 			u := rq[h]
-			du := trunkReachDist[u]
+			du := reachDist[u]
 			for _, v := range g.Adj[u] {
-				if _, seen := trunkReachDist[v]; seen {
+				if _, seen := reachDist[v]; seen {
 					continue
 				}
-				if lockedExclusive[v] != "" || unwantedKeystones[v] || !g.IsNodeAllowed(v, startNode, req.AllowOracle) {
+				if lockedExclusive[v] != "" || unwantedKeystones[v] || !g.IsNodeAllowed(v, startNode, req.AllowOracle) || !g.IsCondSatisfied(v, trunkReachCond) {
 					continue
 				}
-				trunkReachDist[v] = du + 1
+				reachDist[v] = du + 1
 				rq = append(rq, v)
 			}
 		}
-	}
 
-	if uRes, errU := g.solveCoreWithForbid(ctx, uReq, nil, unwantedKeystones, nil); errU == nil && uRes != nil {
-		uSet := connectedMainOf(uRes.Allocated)
-		uParent := make(map[string]string, len(uSet))
-		uChildren := make(map[string][]string, len(uSet))
-		uOrder := make([]string, 0, len(uSet))
-		for r := range roots {
-			uParent[r] = "__ROOT__"
-			uOrder = append(uOrder, r)
+		unionTerms := make(map[string]bool, len(mainPref)+64)
+		for p := range mainPref {
+			unionTerms[p] = true
 		}
-		sort.Strings(uOrder)
-		for h := 0; h < len(uOrder); h++ {
-			u := uOrder[h]
-			for _, v := range g.Adj[u] {
-				if uSet[v] {
-					if _, seen := uParent[v]; !seen {
-						uParent[v] = u
-						uChildren[u] = append(uChildren[u], v)
-						uOrder = append(uOrder, v)
+		for _, k := range activeKeys {
+			for t := range setTargets[k] {
+				unionTerms[t] = true
+			}
+		}
+		uReq := SolveRequest{
+			ClassID:         req.ClassID,
+			ExtraStartNodes: req.ExtraStartNodes,
+			AllowOracle:     req.AllowOracle,
+			KeepAllocated:   req.KeepAllocated,
+			Allocated:       req.Allocated,
+			Preferred:       sortedMapKeys(unionTerms),
+			RemoteAllocated: req.RemoteAllocated,
+			RemoteEligible:  req.RemoteEligible,
+			RequiredSockets: req.RequiredSockets,
+		}
+		var hubs []sharedHubInfo
+		if uRes, errU := g.solveCoreWithForbid(ctx, uReq, nil, unwantedKeystones, nil); errU == nil && uRes != nil {
+			uSet := connectedMainOf(uRes.Allocated)
+			uParent := make(map[string]string, len(uSet))
+			uChildren := make(map[string][]string, len(uSet))
+			uOrder := make([]string, 0, len(uSet))
+			for r := range roots {
+				uParent[r] = "__ROOT__"
+				uOrder = append(uOrder, r)
+			}
+			sort.Strings(uOrder)
+			for h := 0; h < len(uOrder); h++ {
+				u := uOrder[h]
+				for _, v := range g.Adj[u] {
+					if uSet[v] {
+						if _, seen := uParent[v]; !seen {
+							uParent[v] = u
+							uChildren[u] = append(uChildren[u], v)
+							uOrder = append(uOrder, v)
+						}
 					}
 				}
 			}
-		}
-		mask := make(map[string]uint8, len(uSet))
-		for _, u := range uOrder {
-			var m uint8
-			if mainPref[u] || keepMain[u] {
-				m |= 1 << 0
-			}
-			if setTargets["1"][u] {
-				m |= 1 << 1
-			}
-			if setTargets["2"][u] {
-				m |= 1 << 2
-			}
-			if setTargets["3"][u] {
-				m |= 1 << 3
-			}
-			mask[u] = m
-		}
-		for i := len(uOrder) - 1; i >= 0; i-- {
-			u := uOrder[i]
-			p := uParent[u]
-			if p != "" && p != "__ROOT__" {
-				mask[p] |= mask[u]
-			}
-		}
-		for _, u := range uOrder {
-			if roots[u] || lockedExclusive[u] != "" || unwantedKeystones[u] {
-				continue
-			}
-			dReach, canReach := trunkReachDist[u]
-			if !canReach {
-				continue
-			}
-			mu := mask[u]
-			if bits.OnesCount8(mu) < 2 || (mu&^1) == 0 {
-				continue
-			}
-			// Keep branching junctions & corridor split tips (skip internal degree-2 chain links with identical child mask)
-			sameChildCnt := 0
-			wsChildCnt := 0
-			for _, ch := range uChildren[u] {
-				if (mask[ch] &^ 1) != 0 {
-					wsChildCnt++
+			mask := make(map[string]uint8, len(uSet))
+			for _, u := range uOrder {
+				var m uint8
+				if mainPref[u] || keepMain[u] {
+					m |= 1 << 0
 				}
-				if mask[ch] == mu && lockedExclusive[ch] == "" {
-					sameChildCnt++
+				if setTargets["1"][u] {
+					m |= 1 << 1
+				}
+				if setTargets["2"][u] {
+					m |= 1 << 2
+				}
+				if setTargets["3"][u] {
+					m |= 1 << 3
+				}
+				mask[u] = m
+			}
+			for i := len(uOrder) - 1; i >= 0; i-- {
+				u := uOrder[i]
+				p := uParent[u]
+				if p != "" && p != "__ROOT__" {
+					mask[p] |= mask[u]
 				}
 			}
-			if sameChildCnt == 0 || wsChildCnt >= 2 {
-				sharedHubs = append(sharedHubs, sharedHubInfo{id: u, mask: mu, dist: dReach})
+			for _, u := range uOrder {
+				if roots[u] || lockedExclusive[u] != "" || unwantedKeystones[u] {
+					continue
+				}
+				dReach, canReach := reachDist[u]
+				if !canReach {
+					continue
+				}
+				mu := mask[u]
+				if bits.OnesCount8(mu) < 2 || (mu&^1) == 0 {
+					continue
+				}
+				sameChildCnt := 0
+				wsChildCnt := 0
+				for _, ch := range uChildren[u] {
+					if (mask[ch] &^ 1) != 0 {
+						wsChildCnt++
+					}
+					if mask[ch] == mu && lockedExclusive[ch] == "" {
+						sameChildCnt++
+					}
+				}
+				if sameChildCnt == 0 || wsChildCnt >= 2 {
+					hubs = append(hubs, sharedHubInfo{id: u, mask: mu, dist: dReach})
+				}
 			}
+			sort.Slice(hubs, func(i, j int) bool {
+				bi, bj := bits.OnesCount8(hubs[i].mask), bits.OnesCount8(hubs[j].mask)
+				if bi != bj {
+					return bi > bj
+				}
+				if hubs[i].dist != hubs[j].dist {
+					return hubs[i].dist > hubs[j].dist
+				}
+				return hubs[i].id < hubs[j].id
+			})
 		}
-		sort.Slice(sharedHubs, func(i, j int) bool {
-			bi, bj := bits.OnesCount8(sharedHubs[i].mask), bits.OnesCount8(sharedHubs[j].mask)
-			if bi != bj {
-				return bi > bj
-			}
-			if sharedHubs[i].dist != sharedHubs[j].dist {
-				return sharedHubs[i].dist > sharedHubs[j].dist
-			}
-			return sharedHubs[i].id < sharedHubs[j].id
-		})
+		return hubs, reachDist
+	}
+
+	sharedHubs, _ := computeSharedHubs()
+	seed0, err0 := evaluateTrunk(nil)
+	var best *wsCandidate
+	if err0 == nil {
+		best = seed0
 	}
 
 	report("solving", 45)
@@ -1108,38 +1110,40 @@ func (g *Graph) solveWeaponSetsCore(
 		}
 		if s1, err1 := evaluateTrunk(allHubMap); err1 == nil {
 			seed1 = s1
-			if s1.score.betterThan(best.score) {
+			if best == nil || s1.score.betterThan(best.score) {
 				best = s1
 			}
 		}
 
 		// Include ALL sets that overflow in seed0 (or the max set if none overflow) in Seed 2's mask!
-		var bMask uint8
-		for idx, k := range []string{"1", "2", "3"} {
-			if len(seed0.ws[k]) > budget {
-				bMask |= 1 << uint(idx+1)
-			}
-		}
-		if bMask == 0 {
-			maxL := -1
+		if seed0 != nil {
+			var bMask uint8
 			for idx, k := range []string{"1", "2", "3"} {
-				if l := len(seed0.ws[k]); l > maxL {
-					maxL = l
-					bMask = 1 << uint(idx+1)
+				if len(seed0.ws[k]) > budget {
+					bMask |= 1 << uint(idx+1)
 				}
 			}
-		}
-		if bMask != 0 {
-			bHubMap := make(map[string]bool, len(sharedHubs))
-			for _, h := range sharedHubs {
-				if (h.mask & bMask) != 0 {
-					bHubMap[h.id] = true
+			if bMask == 0 {
+				maxL := -1
+				for idx, k := range []string{"1", "2", "3"} {
+					if l := len(seed0.ws[k]); l > maxL {
+						maxL = l
+						bMask = 1 << uint(idx+1)
+					}
 				}
 			}
-			if len(bHubMap) > 0 && len(bHubMap) < len(allHubMap) {
-				if s2, err2 := evaluateTrunk(bHubMap); err2 == nil {
-					if s2.score.betterThan(best.score) {
-						best = s2
+			if bMask != 0 {
+				bHubMap := make(map[string]bool, len(sharedHubs))
+				for _, h := range sharedHubs {
+					if (h.mask & bMask) != 0 {
+						bHubMap[h.id] = true
+					}
+				}
+				if len(bHubMap) > 0 && len(bHubMap) < len(allHubMap) {
+					if s2, err2 := evaluateTrunk(bHubMap); err2 == nil {
+						if best == nil || s2.score.betterThan(best.score) {
+							best = s2
+						}
 					}
 				}
 			}
@@ -1200,7 +1204,7 @@ func (g *Graph) solveWeaponSetsCore(
 				if trial, errT := evaluateFixedTrunkCutoff(&trP, pConn, curHubs, &curCand.score); errT == nil && trial.score.betterThan(curCand.score) {
 					curCand = trial
 					droppedAny = true
-					if curCand.score.betterThan(best.score) {
+					if best == nil || curCand.score.betterThan(best.score) {
 						best = curCand
 					}
 				} else {
@@ -1208,16 +1212,67 @@ func (g *Graph) solveWeaponSetsCore(
 				}
 			}
 			if droppedAny {
-				if tightPruned, errTP := evaluateTrunk(curHubs); errTP == nil && tightPruned.score.betterThan(best.score) {
+				if tightPruned, errTP := evaluateTrunk(curHubs); errTP == nil && (best == nil || tightPruned.score.betterThan(best.score)) {
 					best = tightPruned
 				}
 			}
 		}
 	}
 
+	// Bridge cut-vertex safety fallback: if BOTH seed0 and Seed 1 failed because one set's preferred notable itself
+	// physically cuts the graph with zero bypass to another set's target, promote that cut-vertex notable to mainPref.
+	if best == nil {
+		lastErr := err0
+		for guard := 0; guard < 8 && best == nil; guard++ {
+			promotedBridge := false
+			for _, k := range activeKeys {
+				for t := range setTargets[k] {
+					p, errP := g.ShortestPath(req.ClassID, req.AllowOracle, req.Allocated, t)
+					if errP != nil {
+						return nil, nil, errP
+					}
+					for _, step := range p {
+						if exK := lockedExclusive[step]; exK != "" && exK != k {
+							delete(setPref[exK], step)
+							delete(setTargets[exK], step)
+							delete(lockedExclusive, step)
+							mainPref[step] = true
+							promotedBridge = true
+						}
+					}
+				}
+			}
+			if !promotedBridge {
+				break
+			}
+			sharedHubs, _ = computeSharedHubs()
+			if s0, e0 := evaluateTrunk(nil); e0 == nil {
+				seed0 = s0
+				best = s0
+			} else {
+				lastErr = e0
+			}
+			if len(sharedHubs) > 0 {
+				allHubMap := make(map[string]bool, len(sharedHubs))
+				for _, h := range sharedHubs {
+					allHubMap[h.id] = true
+				}
+				if s1, e1 := evaluateTrunk(allHubMap); e1 == nil && (best == nil || s1.score.betterThan(best.score)) {
+					best = s1
+				}
+			}
+		}
+		if best == nil {
+			if lastErr != nil {
+				return nil, nil, lastErr
+			}
+			return nil, nil, ErrUnreachableTarget
+		}
+	}
+
 	report("solving", 65)
 
-	// Helper: BFS shortest stems from cand.connMain avoiding lockedExclusive & unwantedKeystones
+	// Helper: BFS shortest stems from cand.connMain avoiding lockedExclusive, unwantedKeystones & locked conditional nodes
 	bfsStemsFromMain := func(connMain map[string]bool, maxHop int) (map[string]int, map[string]string) {
 		dMain := make(map[string]int, 512)
 		pMain := make(map[string]string, 512)
@@ -1237,7 +1292,7 @@ func (g *Graph) solveWeaponSetsCore(
 				if _, seen := dMain[v]; seen {
 					continue
 				}
-				if lockedExclusive[v] != "" || unwantedKeystones[v] || !g.IsNodeAllowed(v, startNode, req.AllowOracle) {
+				if lockedExclusive[v] != "" || unwantedKeystones[v] || !g.IsNodeAllowed(v, startNode, req.AllowOracle) || !g.IsCondSatisfied(v, connMain) {
 					continue
 				}
 				dMain[v] = du + 1
@@ -1352,7 +1407,7 @@ func (g *Graph) solveWeaponSetsCore(
 		return cur
 	}
 
-	if seed0.score.overflow > 0 {
+	if seed0 != nil && seed0.score.overflow > 0 {
 		rel0 := relieveOverflow(seed0)
 		if rel0.score.betterThan(best.score) {
 			best = rel0
@@ -1613,6 +1668,73 @@ func (g *Graph) solveWeaponSetsCore(
 				score:     sc,
 				maxSetPts: maxS,
 			}
+		}
+	}
+
+	// Final invariant guard: verify 100% main connectivity, conditional satisfaction, and weapon-set attachment
+	verifyCandidateIntegrity := func(cand *wsCandidate) bool {
+		if cand == nil || cand.trunk == nil {
+			return false
+		}
+		remMap := make(map[string]bool, len(cand.trunk.RemoteAllocated))
+		for _, r := range cand.trunk.RemoteAllocated {
+			remMap[r] = true
+		}
+		mainMap := make(map[string]bool, len(cand.trunk.Allocated))
+		for _, a := range cand.trunk.Allocated {
+			mainMap[a] = true
+		}
+		for _, a := range cand.trunk.Allocated {
+			if !g.IsCondSatisfied(a, mainMap) {
+				return false
+			}
+		}
+		conn := connectedMainOf(cand.trunk.Allocated)
+		for _, a := range cand.trunk.Allocated {
+			if !remMap[a] && !conn[a] {
+				return false
+			}
+		}
+		for _, k := range allowedSetKeys {
+			list := cand.ws[k]
+			if len(list) == 0 {
+				continue
+			}
+			unionSet := cloneBoolMap(conn)
+			wsMap := make(map[string]bool, len(list))
+			for _, id := range list {
+				wsMap[id] = true
+				unionSet[id] = true
+			}
+			for _, id := range list {
+				if !g.IsCondSatisfied(id, unionSet) {
+					return false
+				}
+			}
+			vis := cloneBoolMap(conn)
+			q := sortedMapKeys(conn)
+			for h := 0; h < len(q); h++ {
+				u := q[h]
+				for _, v := range g.Adj[u] {
+					if wsMap[v] && !vis[v] {
+						vis[v] = true
+						q = append(q, v)
+					}
+				}
+			}
+			for _, id := range list {
+				if !vis[id] {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	if !verifyCandidateIntegrity(best) {
+		if repaired, errRep := evaluateTrunk(best.extraTerms); errRep == nil && verifyCandidateIntegrity(repaired) {
+			best = repaired
+		} else if seed0 != nil && verifyCandidateIntegrity(seed0) {
+			best = seed0
 		}
 	}
 

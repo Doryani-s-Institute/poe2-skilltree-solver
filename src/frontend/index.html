@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PoE2 1.0 角色天赋最优路线求解器 v16</title>
+  <title>PoE2 1.0 角色天赋最优路线求解器 v17</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -208,13 +208,13 @@
 
               <button id="btnGenerate" class="ctrl-btn primary-gold" type="button">自动生成</button>
 
-              <!-- Weapon Set I / II / III Switcher (Manifold Master #50042 unlocks Set III & 30 pts; Witchhunter Weapon Master #8272 gives 124 pts) -->
+              <!-- Weapon Set I / II / III Switcher (Selecting 萬兵之主 Duelist1 defaults to Set III + 30 pts; 女巫獵人 Mercenary2 defaults to 124 pts) -->
               <div class="weapon-set-bar" id="weaponSetBar" role="group" aria-label="武器套裝天賦組">
                 <button type="button" class="ws-opt active" data-ws-mode="" title="编辑共享主天赋树">主樹</button>
                 <button type="button" class="ws-opt ws-1" data-ws-mode="1" title="编辑武器套裝組 I（珊瑚红）">組I <span class="ws-cnt" id="lblWsCnt1">0</span></button>
                 <button type="button" class="ws-opt ws-2" data-ws-mode="2" title="编辑武器套裝組 II（翡翠绿）">組II <span class="ws-cnt" id="lblWsCnt2">0</span></button>
-                <button type="button" class="ws-opt ws-3 locked" data-ws-mode="3" id="btnWs3" title="武器套裝組 III（決鬥者 · 萬兵之主「多重大師 #50042」限定，解锁第 3 组 + 6 点 = 30 点）">組III🔒 <span class="ws-cnt" id="lblWsCnt3">0</span></button>
-                <span class="ws-budget-pill" id="lblWsBudget" title="当前武器套裝天賦上限（默认 24 点；萬兵之主多重大師 30 点；女巫獵人武器大師 124 点）">0/24</span>
+                <button type="button" class="ws-opt ws-3 locked" data-ws-mode="3" id="btnWs3" title="武器套裝組 III（決鬥者 · 萬兵之主限定，选择萬兵之主升华即默认解锁第 3 组 + 30 点上限）">組III🔒 <span class="ws-cnt" id="lblWsCnt3">0</span></button>
+                <span class="ws-budget-pill" id="lblWsBudget" title="当前武器套裝天賦上限（默认 24 点；选择萬兵之主默认 30 点；选择女巫獵人默认 124 点）">0/24</span>
               </div>
             </div>
 
@@ -702,7 +702,7 @@
         <div class="settings-group">
           <div class="settings-group-title" id="lblSetAbout">关于与 1.0 数据校验</div>
           <div class="about-box">
-            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v16.0.0</span></div>
+            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v17.0.0</span></div>
             <div class="muted-small" id="lblAboutDesc">基于流放之路2 1.0.0c（瓦爾克拉斯征服者 / Conquerors of Wraeclast）正式版最新角色天赋数据构建：主树 4,476 节点、连通珠宝孔 60 个（S01–S60）、基石天赋 38 个、已按 1.0.0c 补丁移除宏偉巨劍（#58815⇄#37084）跳点漏洞连线、完整支持全图合法跳点机制（虛實交織 805 中圈、道路探求者 / 人格分裂跨职业第二起点、從無到有、受控的蛻變 8 环）、条件与隐藏天赋全量收录、可涂油核心天赋 960 个、已开放升华岛 27 座；范围珠宝半径已按 1.0 补丁全局 -30% 与 PoB2 世界坐标 ×1.2 精确校准。</div>
             <div class="about-actions">
               <button type="button" id="btnSettingsOpenDir" class="ctrl-btn small">打开本地数据目录</button>

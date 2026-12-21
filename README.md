@@ -1,14 +1,25 @@
-# PoE2 1.0 角色天赋最优路线求解器 (v16)
+# PoE2 1.0 角色天赋最优路线求解器 (v17)
 
 参考 `mygo-atlas` 的三栏桌面交互逻辑与 `poe2-1.0-skilltree-bilingual` 的清爽画布渲染构建的《流放之路2》（Path of Exile 2）1.0.0c「瓦爾克拉斯征服者」（Conquerors of Wraeclast）**角色被动天赋树最优路线求解器与珠宝范围模拟器**。
 
 ## 产物入口
 
-- **v16 免安装桌面版（单文件原生窗口，推荐）**：`poe2-passive-solver_v16.exe`
-  - 基于 `github.com/egoist/mygo` + WebView2 打包，内置 Go 多核精确 Steiner 树与多武器组联合路线求解引擎；v16 全新支持 **武器组 I / II / III 独立 `★ 偏爱` 设置与共享主干 + 多武器组互斥分支联合最优规划**、**官方 PoB2 1.0 `<WeaponSet1/2/3 nodes="..."/>` 完整双向兼容**、**一键从已点天赋提取主树+各组偏爱**，以及各组叠加属性实时检视。
-- **v16 离线单文件网页版**：`poe2-passive-solver_v16.html`
+- **v17 免安装桌面版（单文件原生窗口，推荐）**：`poe2-passive-solver_v17.exe`
+  - 基于 `github.com/egoist/mygo` + WebView2 打包，内置 Go 多核精确 Steiner 树与多武器组联合路线求解引擎；v17 全面升级 **武器组 I / II / III 原生圆弧轨道连线渲染**、**未解锁隐藏天赋跨桥断连防护与全量武器组连通性收敛**、**悬停局部路径/涂油/退点与详情弹窗联动**，并支持**选择「萬兵之主」默认解锁第 3 组 + 30 点上限、选择「女巫獵人」默认解锁 124 点上限**（无需先手动点亮升华岛节点）。
+- **v17 离线单文件网页版**：`poe2-passive-solver_v17.html`
   - 内联全量 1.0 正式版三语角色天赋数据、4 个独立模块化前端引擎（`solver_browser.js` / `pob_codec.js` / `weapon_sets.js` / `nearby_notables.js`）与 4 张官方 WebP 雪碧图，无需任何后端服务即可离线双击运行（浏览器端同样内置完整的多武器组联合 Steiner 求解器）。
-- **历史基线保留**：`poe2-passive-solver_v15.exe`、`poe2-passive-solver_v15.html`、`poe2-passive-solver_v14.exe`、`poe2-passive-solver_v14.html` … `poe2-passive-solver_v1.exe`、`poe2-passive-solver_v1.html`（按版本规范独立保留）。
+- **历史基线保留**：`poe2-passive-solver_v16.exe`、`poe2-passive-solver_v16.html`、`poe2-passive-solver_v15.exe`、`poe2-passive-solver_v15.html` … `poe2-passive-solver_v1.exe`、`poe2-passive-solver_v1.html`（按版本规范独立保留）。
+
+## v17 新增：武器组 I/II/III 原生圆弧连线 · 隐藏锁跨桥断连修复 · 萬兵之主/女巫獵人默认解锁武器大师能力
+
+1. **武器组 I / II / III 连线严格贴合天赋树原生圆弧轨道（`traceSegment` + 起点入口连线）**
+   - 修复 v15–v16 武器组连线与顺路大点预览线使用直线弦（`lineTo`）横穿天赋轮盘、且叠加在节点图标上方遮挡图标的问题；现统一在节点底层（`Step 3c-ws` / `3d`）复用 `mainSegs` 与 `edgeSegByPair` 精确圆弧段（`ctx.arc`）及职业起点入口连线绘制珊瑚红 / 翡翠绿 / 天蓝三色光晕轨迹，支持退点玫红高亮预览与节点外圈清爽彩色环框。
+2. **修复未解锁条件隐藏天赋跨桥导致的武器组悬空断连 + 全量武器组连通性自动收敛**
+   - 修复联合求解器增量主干延伸（`bfsStemsFromMain` / `augmentTrunkStem` / `trunkReachDist`）及分支邻域搜索漏检条件隐藏锁（如 `決戰宗師 #55483`）导致主干在 `reconcileAllocations()` 中被裁断后留下悬空红/绿武器组孤岛的漏洞，并在 Go 与浏览器双端增设求解终检守卫与回归单测。
+   - `reconcileAllocations()` 现完整纳入 `weaponSets["1"/"2"/"3"]` 互斥、前置锁与连通性校验：切换职业/升华、裁剪主树或调整跳点后自动清理失联武器组节点。
+3. **升华选择即默认生效 + 武器组全链路交互遍历修复**
+   - 选择 **決鬥者 · `萬兵之主`（Master at Arms）** 升华即默认拥有 `多重大師` 效果（自动解锁 **武器組 III + 30 点上限**），选择 **傭兵 · `女巫獵人`（猎魔人 / Witchhunter）** 升华即默认拥有 `武器大師` 效果（自动开启 **124 点武器组上限**），无需先跑去升华岛点亮升华点。
+   - 修复处于 `組I / 組II / 組III` 模式时悬停未点节点仍按主树计算距离（如紧邻組 I 却显示 `连接路径需要 30 点`）、右键切换武器组 `+5` 属性点误取消分配、详情弹窗按钮状态、4K PNG 导出边界裁剪及左侧方案卡片有效总点数显示。
 
 ## v16 新增：武器组 I / II / III 独立 `★ 偏爱` 设置 · 共享主干+多武器组联合路线求解 · 官方 PoB2 1.0 `<WeaponSet>` 完整兼容
 

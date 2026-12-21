@@ -1,9 +1,9 @@
-/* PoE2 Passive Solver — Weapon Set I / II / III Per-Set Preferred & Joint Route Planner Module (v16)
+/* PoE2 Passive Solver — Weapon Set I / II / III Per-Set Preferred & Joint Route Planner Module (v17)
  * Official PoE2 1.0 rules verified against tree_1_0.json & official PoB2 PassiveSpec.lua:
  *  - Default all classes: 2 Weapon Sets (I / II), budget 24 passive points
- *  - Duelist · 萬兵之主 (Master at Arms, Duelist1) · 多重大師 (#50042, Manifold Master):
+ *  - Duelist · 萬兵之主 (Master at Arms, Duelist1) [default when Duelist1 Ascendancy is selected, or #50042]:
  *      unlocks Weapon Set III (3 sets total) + 6 pts -> 30 weapon set points!
- *  - Mercenary · 女巫獵人 (Witchhunter, Mercenary2) · 武器大師 (#8272, Weapon Master):
+ *  - Mercenary · 女巫獵人 / 猎魔人 (Witchhunter, Mercenary2) [default when Mercenary2 Ascendancy is selected, or #8272]:
  *      +100 weapon set points -> 124 weapon set points (2 sets I / II).
  *  - Global-only passives (Keystones & Jewel Sockets) CANNOT be allocated with weapon-set points
  *    and MUST reside on Shared Main Tree (allocMode = 0).
@@ -30,8 +30,11 @@
   function getCapabilities(plan) {
     const ascList = plan && plan.ascAllocated instanceof Set ? Array.from(plan.ascAllocated) : (plan && plan.ascAllocated) || [];
     const ascSet = new Set(ascList.map(String));
-    const hasManifoldMaster = !!(plan && plan.ascId === "Duelist1" && ascSet.has(MANIFOLD_MASTER_ID));
-    const hasWeaponMaster = !!(plan && plan.ascId === "Mercenary2" && ascSet.has(WEAPON_MASTER_ID));
+    const ascId = String((plan && plan.ascId) || "");
+    // Selecting 萬兵之主 (Duelist1) automatically defaults to 多重大師 capabilities (3 sets + 30 pts);
+    // selecting 女巫獵人 / 猎魔人 (Mercenary2) automatically defaults to 武器大師 capabilities (124 pts).
+    const hasManifoldMaster = !!(plan && (ascId === "Duelist1" || ascSet.has(MANIFOLD_MASTER_ID)));
+    const hasWeaponMaster = !!(plan && (ascId === "Mercenary2" || ascSet.has(WEAPON_MASTER_ID)));
     const maxSets = hasManifoldMaster ? 3 : 2;
     let budget = BASE_BUDGET;
     if (hasManifoldMaster) budget += 6;
@@ -153,13 +156,33 @@
   }
 
   function shortestPathInSet(setKey, targetId, ctx) {
-    const { plan, tree, rootSet, adj, allowNode, isCondOk } = ctx;
+    const { plan, tree, rootSet, adj, allowNode, isCondOk, connectedMain, edgeGeoTie } = ctx;
     const targetNode = tree && tree.nodes && tree.nodes[targetId];
-    if (targetNode && isGlobalOnlyKind(targetNode.kind)) return null;
+    if (!targetNode || isGlobalOnlyKind(targetNode.kind)) return null;
 
     const ws = ensureWeaponSetsMap(plan);
-    const allocArr = plan.allocated instanceof Set ? Array.from(plan.allocated) : plan.allocated || [];
-    const mainSet = new Set([...rootSet, ...allocArr]);
+    let mainSet;
+    if (connectedMain instanceof Set) {
+      mainSet = new Set([...rootSet, ...connectedMain]);
+    } else {
+      const allocArr = plan.allocated instanceof Set ? Array.from(plan.allocated) : plan.allocated || [];
+      const remSet =
+        plan.remoteOrigins instanceof Set
+          ? plan.remoteOrigins
+          : new Set(Array.isArray(plan.remoteOrigins) ? plan.remoteOrigins : []);
+      const allocSet = new Set(allocArr.filter((x) => !remSet.has(x)));
+      mainSet = new Set(rootSet);
+      const mq = Array.from(rootSet);
+      for (let h = 0; h < mq.length; h++) {
+        const u = mq[h];
+        for (const v of adj.get(u) || []) {
+          if (allocSet.has(v) && !mainSet.has(v)) {
+            mainSet.add(v);
+            mq.push(v);
+          }
+        }
+      }
+    }
     const ownSet = new Set(ws[setKey] || []);
     const otherExclusive = new Set();
     for (const k of ["1", "2", "3"]) {
@@ -168,33 +191,81 @@
       }
     }
     if (mainSet.has(targetId) || ownSet.has(targetId)) return [];
-    if (otherExclusive.has(targetId)) return null;
+    if (otherExclusive.has(targetId) || !allowNode(targetId)) return null;
 
     const activeCondSet = new Set([...mainSet, ...ownSet]);
+    if (isCondOk && !isCondOk(targetId, activeCondSet)) return null;
+
+    const geoFn =
+      typeof edgeGeoTie === "function"
+        ? edgeGeoTie
+        : (aId, bId) => {
+            const na = tree && tree.nodes && tree.nodes[aId];
+            const nb = tree && tree.nodes && tree.nodes[bId];
+            if (!na || !nb) return 30;
+            return Math.max(1, Math.min(500, Math.round(Math.hypot(na.x - nb.x, na.y - nb.y) * 0.1)));
+          };
+
+    // Smooth Dijkstra (1,000,000 per passive point + Euclidean geometric tie-breaker) so equal-hop curves follow natural arcs
     const base = new Set([...mainSet, ...ownSet]);
     const dist = new Map();
     const prev = new Map();
-    const q = [];
+    const pq = [];
+    const pushPQ = (id, d) => {
+      pq.push({ id, d });
+      let i = pq.length - 1;
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (pq[p].d <= pq[i].d) break;
+        const tmp = pq[p];
+        pq[p] = pq[i];
+        pq[i] = tmp;
+        i = p;
+      }
+    };
+    const popPQ = () => {
+      const top = pq[0];
+      const last = pq.pop();
+      if (pq.length > 0) {
+        pq[0] = last;
+        let i = 0;
+        for (;;) {
+          let l = i * 2 + 1, r = l + 1, sm = i;
+          if (l < pq.length && pq[l].d < pq[sm].d) sm = l;
+          if (r < pq.length && pq[r].d < pq[sm].d) sm = r;
+          if (sm === i) break;
+          const tmp = pq[i];
+          pq[i] = pq[sm];
+          pq[sm] = tmp;
+          i = sm;
+        }
+      }
+      return top;
+    };
+
     for (const b of base) {
       dist.set(b, 0);
-      q.push(b);
+      pushPQ(b, 0);
     }
     let found = false;
-    for (let h = 0; h < q.length; h++) {
-      const u = q[h];
-      if (u === targetId) {
+    while (pq.length > 0) {
+      const cur = popPQ();
+      if (cur.d !== dist.get(cur.id)) continue;
+      if (cur.id === targetId) {
         found = true;
         break;
       }
-      const du = dist.get(u);
-      for (const v of adj.get(u) || []) {
-        if (dist.has(v) || otherExclusive.has(v) || !allowNode(v)) continue;
+      for (const v of adj.get(cur.id) || []) {
+        if (base.has(v) || otherExclusive.has(v) || !allowNode(v)) continue;
         const nv = tree && tree.nodes && tree.nodes[v];
         if (nv && isGlobalOnlyKind(nv.kind) && !mainSet.has(v)) continue;
         if (isCondOk && !isCondOk(v, activeCondSet)) continue;
-        dist.set(v, du + 1);
-        prev.set(v, u);
-        q.push(v);
+        const nd = cur.d + 1000000 + geoFn(cur.id, v);
+        if (!dist.has(v) || nd < dist.get(v)) {
+          dist.set(v, nd);
+          prev.set(v, cur.id);
+          pushPQ(v, nd);
+        }
       }
     }
     if (!found) return null;
@@ -208,23 +279,57 @@
     return path;
   }
 
-  function pruneDisconnectedInSet(setKey, plan, rootSet, adj) {
+  function pruneDisconnectedInSet(setKey, plan, rootSet, adj, isCondOk) {
     const ws = ensureWeaponSetsMap(plan);
     const allocArr = plan.allocated instanceof Set ? Array.from(plan.allocated) : plan.allocated || [];
-    const mainSet = new Set([...rootSet, ...allocArr]);
-    const ownSet = new Set(ws[setKey] || []);
-    const vis = new Set(mainSet);
-    const q = Array.from(mainSet);
-    for (let h = 0; h < q.length; h++) {
-      const u = q[h];
+    const remSet =
+      plan.remoteOrigins instanceof Set
+        ? plan.remoteOrigins
+        : new Set(Array.isArray(plan.remoteOrigins) ? plan.remoteOrigins : []);
+    const allocConnOnly = new Set(allocArr.filter((x) => !remSet.has(x)));
+    const mainConn = new Set(rootSet);
+    const mq = Array.from(rootSet);
+    for (let h = 0; h < mq.length; h++) {
+      const u = mq[h];
       for (const v of adj.get(u) || []) {
-        if (ownSet.has(v) && !vis.has(v)) {
-          vis.add(v);
-          q.push(v);
+        if (allocConnOnly.has(v) && !mainConn.has(v) && (!isCondOk || isCondOk(v, allocConnOnly))) {
+          mainConn.add(v);
+          mq.push(v);
         }
       }
     }
-    ws[setKey] = ws[setKey].filter((id) => vis.has(id) && !mainSet.has(id));
+    let ownSet = new Set((ws[setKey] || []).filter((id) => !allocArr.includes(id) && !rootSet.has(id)));
+    for (let pass = 0; pass < 4; pass++) {
+      let changed = false;
+      const condUnion = new Set([...mainConn, ...ownSet]);
+      if (isCondOk) {
+        for (const id of Array.from(ownSet)) {
+          if (!isCondOk(id, condUnion)) {
+            ownSet.delete(id);
+            changed = true;
+          }
+        }
+      }
+      const vis = new Set(mainConn);
+      const q = Array.from(mainConn);
+      for (let h = 0; h < q.length; h++) {
+        const u = q[h];
+        for (const v of adj.get(u) || []) {
+          if (ownSet.has(v) && !vis.has(v)) {
+            vis.add(v);
+            q.push(v);
+          }
+        }
+      }
+      for (const id of Array.from(ownSet)) {
+        if (!vis.has(id)) {
+          ownSet.delete(id);
+          changed = true;
+        }
+      }
+      if (!changed) break;
+    }
+    ws[setKey] = (ws[setKey] || []).filter((id) => ownSet.has(id));
   }
 
   function hasWeaponSetTargets(req) {
@@ -364,6 +469,15 @@
       if (!n || n.refOnly) return false;
       if (!rootSet.has(nid) && startNodeSet.has(nid)) return false;
       if (n.oracle && !req.allowOracle) return false;
+      return true;
+    };
+    const isCondSatisfiedJS = (nid, activeSet) => {
+      const n = tree.nodes[nid];
+      if (!n || !n.unlock || n.unlock.asc || !Array.isArray(n.unlock.nodes) || n.unlock.nodes.length === 0) return true;
+      if (!activeSet) return false;
+      for (let i = 0; i < n.unlock.nodes.length; i++) {
+        if (!activeSet.has(String(n.unlock.nodes[i]))) return false;
+      }
       return true;
     };
 
@@ -539,12 +653,22 @@
 
     const connectedMainOf = (allocArr) => {
       const allocSet = new Set(allocArr);
+      for (let pass = 0; pass < 4; pass++) {
+        let ch = false;
+        for (const a of Array.from(allocSet)) {
+          if (!isCondSatisfiedJS(a, allocSet)) {
+            allocSet.delete(a);
+            ch = true;
+          }
+        }
+        if (!ch) break;
+      }
       const conn = new Set(rootSet);
       const q = Array.from(rootSet);
       for (let h = 0; h < q.length; h++) {
         const u = q[h];
         for (const v of adj.get(u) || []) {
-          if (allocSet.has(v) && !conn.has(v)) {
+          if (allocSet.has(v) && !conn.has(v) && allowNode(v)) {
             conn.add(v);
             q.push(v);
           }
@@ -649,6 +773,7 @@
       }
 
       // Local neighborhood bounding around connMain -> terms keeps Dreyfus-Wagner exact DP under ~8ms!
+      const plannedBranch = new Set([...connMain, ...setTargets[k]]);
       const dMain = new Map();
       const bq = Array.from(connMain).sort();
       for (const m of bq) dMain.set(m, 0);
@@ -656,7 +781,7 @@
         const u = bq[h];
         const du = dMain.get(u);
         for (const v of adj.get(u) || []) {
-          if (dMain.has(v) || forbid.has(v) || !allowNode(v)) continue;
+          if (dMain.has(v) || forbid.has(v) || !allowNode(v) || !isCondSatisfiedJS(v, plannedBranch)) continue;
           dMain.set(v, du + 1);
           bq.push(v);
         }
@@ -677,7 +802,7 @@
         if (du >= hopBound + 2) continue;
         for (const v of adj.get(u) || []) {
           if (dTerm.has(v)) continue;
-          if (!connMain.has(v) && (forbid.has(v) || !allowNode(v))) continue;
+          if (!connMain.has(v) && (forbid.has(v) || !allowNode(v) || !isCondSatisfiedJS(v, plannedBranch))) continue;
           dTerm.set(v, du + 1);
           if (!connMain.has(v)) tq.push(v);
         }
@@ -828,6 +953,9 @@
       const extraCopy = new Set(baseCand.extraTerms);
       for (const s of stemPath) {
         if (!rootSet.has(s)) {
+          if (!allowNode(s) || !isCondSatisfiedJS(s, connCopy)) {
+            throw new Error("invalid conditional stem");
+          }
           allocSet.add(s);
           connCopy.add(s);
         }
@@ -838,10 +966,9 @@
       return evaluateFixedTrunkCutoff(trCopy, connCopy, extraCopy, cutoff || null);
     };
 
-    const seed0 = evaluateTrunk(null);
-    let best = seed0;
-
-    // 2. Discover Macro Shared Corridor Hubs via Union Guide Tree U
+    // 2. Discover Macro Shared Corridor Hubs via Union Guide Tree U FIRST
+    // (Handles 1-entrance passive clusters where two weapon sets target distinct notables inside the same cluster!)
+    const trunkReachCond = new Set([...mainPref, ...keepMain]);
     const trunkReachDist = new Map();
     {
       const rq = Array.from(rootSet).sort();
@@ -851,11 +978,21 @@
         const du = trunkReachDist.get(u);
         for (const v of adj.get(u) || []) {
           if (trunkReachDist.has(v)) continue;
-          if (lockedExclusive.has(v) || unwantedKeystones.has(v) || !allowNode(v)) continue;
+          if (lockedExclusive.has(v) || unwantedKeystones.has(v) || !allowNode(v) || !isCondSatisfiedJS(v, trunkReachCond)) continue;
           trunkReachDist.set(v, du + 1);
           rq.push(v);
         }
       }
+    }
+
+    let seed0 = null;
+    let seed0Err = null;
+    let best = null;
+    try {
+      seed0 = evaluateTrunk(null);
+      best = seed0;
+    } catch (e0) {
+      seed0Err = e0;
     }
 
     const unionTerms = new Set(mainPref);
@@ -940,30 +1077,32 @@
       try {
         const s1 = evaluateTrunk(allHubSet);
         seed1 = s1;
-        if (scoreBetter(s1.score, best.score)) best = s1;
+        if (!best || scoreBetter(s1.score, best.score)) best = s1;
       } catch (_) {}
 
-      let bMask = 0;
-      ["1", "2", "3"].forEach((k, idx) => {
-        if ((seed0.ws[k] || []).length > budget) bMask |= 1 << (idx + 1);
-      });
-      if (!bMask) {
-        let maxL = -1;
+      if (seed0) {
+        let bMask = 0;
         ["1", "2", "3"].forEach((k, idx) => {
-          const l = (seed0.ws[k] || []).length;
-          if (l > maxL) {
-            maxL = l;
-            bMask = 1 << (idx + 1);
-          }
+          if ((seed0.ws[k] || []).length > budget) bMask |= 1 << (idx + 1);
         });
-      }
-      if (bMask) {
-        const bHubSet = new Set(sharedHubs.filter((h) => (h.mask & bMask) !== 0).map((h) => h.id));
-        if (bHubSet.size > 0 && bHubSet.size < allHubSet.size) {
-          try {
-            const s2 = evaluateTrunk(bHubSet);
-            if (scoreBetter(s2.score, best.score)) best = s2;
-          } catch (_) {}
+        if (!bMask) {
+          let maxL = -1;
+          ["1", "2", "3"].forEach((k, idx) => {
+            const l = (seed0.ws[k] || []).length;
+            if (l > maxL) {
+              maxL = l;
+              bMask = 1 << (idx + 1);
+            }
+          });
+        }
+        if (bMask) {
+          const bHubSet = new Set(sharedHubs.filter((h) => (h.mask & bMask) !== 0).map((h) => h.id));
+          if (bHubSet.size > 0 && bHubSet.size < allHubSet.size) {
+            try {
+              const s2 = evaluateTrunk(bHubSet);
+              if (!best || scoreBetter(s2.score, best.score)) best = s2;
+            } catch (_) {}
+          }
         }
       }
 
@@ -1007,7 +1146,7 @@
             if (scoreBetter(trial.score, curCand.score)) {
               curCand = trial;
               droppedAny = true;
-              if (scoreBetter(curCand.score, best.score)) best = curCand;
+              if (!best || scoreBetter(curCand.score, best.score)) best = curCand;
               continue;
             }
           } catch (_) {}
@@ -1016,10 +1155,14 @@
         if (droppedAny) {
           try {
             const tightPruned = evaluateTrunk(curHubs);
-            if (scoreBetter(tightPruned.score, best.score)) best = tightPruned;
+            if (!best || scoreBetter(tightPruned.score, best.score)) best = tightPruned;
           } catch (_) {}
         }
       }
+    }
+
+    if (!best) {
+      throw seed0Err || new Error("武器组偏爱节点之间路径冲突且无绕行路线。");
     }
 
     const bfsStemsFromMain = (connMain, maxHop) => {
@@ -1033,7 +1176,7 @@
         if (maxHop > 0 && du >= maxHop) continue;
         for (const v of adj.get(u) || []) {
           if (dMain.has(v)) continue;
-          if (lockedExclusive.has(v) || unwantedKeystones.has(v) || !allowNode(v)) continue;
+          if (lockedExclusive.has(v) || unwantedKeystones.has(v) || !allowNode(v) || !isCondSatisfiedJS(v, connMain)) continue;
           dMain.set(v, du + 1);
           pMain.set(v, u);
           bq.push(v);
@@ -1105,7 +1248,7 @@
       return cur;
     };
 
-    if (seed0.score.overflow > 0) {
+    if (seed0 && seed0.score.overflow > 0) {
       const rel0 = relieveOverflow(seed0);
       if (scoreBetter(rel0.score, best.score)) best = rel0;
     }
@@ -1290,6 +1433,52 @@
           score,
           maxSetPts: maxSet,
         };
+      }
+    }
+
+    const verifyIntegrityJS = (cand) => {
+      if (!cand || !cand.trunk) return false;
+      const remSet = new Set(cand.trunk.remoteAllocated || []);
+      const mainSet = new Set(cand.trunk.allocated || []);
+      for (const a of mainSet) {
+        if (!isCondSatisfiedJS(a, mainSet)) return false;
+      }
+      const conn = connectedMainOf(cand.trunk.allocated || []);
+      for (const a of mainSet) {
+        if (!remSet.has(a) && !conn.has(a)) return false;
+      }
+      for (const k of allowedSetKeys) {
+        const list = cand.ws[k] || [];
+        if (list.length === 0) continue;
+        const unionSet = new Set([...conn, ...list]);
+        const wsSet = new Set(list);
+        for (const id of list) {
+          if (!isCondSatisfiedJS(id, unionSet)) return false;
+        }
+        const vis = new Set(conn);
+        const q = Array.from(conn);
+        for (let h = 0; h < q.length; h++) {
+          const u = q[h];
+          for (const v of adj.get(u) || []) {
+            if (wsSet.has(v) && !vis.has(v)) {
+              vis.add(v);
+              q.push(v);
+            }
+          }
+        }
+        for (const id of list) {
+          if (!vis.has(id)) return false;
+        }
+      }
+      return true;
+    };
+    if (!verifyIntegrityJS(best)) {
+      try {
+        const rep = evaluateTrunk(best.extraTerms);
+        if (verifyIntegrityJS(rep)) best = rep;
+        else if (seed0 && verifyIntegrityJS(seed0)) best = seed0;
+      } catch (_) {
+        if (seed0 && verifyIntegrityJS(seed0)) best = seed0;
       }
     }
 

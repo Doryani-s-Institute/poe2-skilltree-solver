@@ -64,7 +64,12 @@ func assertValidWeaponSetSolution(
 		t.Fatalf("EffectivePoints mismatch: got %d, want %d+%d=%d", res.EffectivePoints, len(res.Allocated), maxWS, len(res.Allocated)+maxWS)
 	}
 
-	// Main tree connectivity from startNode
+	// Main tree connectivity & conditional prerequisite satisfaction from startNode
+	for _, a := range res.Allocated {
+		if !g.IsCondSatisfied(a, mainSet) {
+			t.Fatalf("main node %s violates unlock condition (unlock=%+v)", a, g.Nodes[a].Unlock)
+		}
+	}
 	visMain := map[string]bool{startNode: true}
 	q := []string{startNode}
 	for len(q) > 0 {
@@ -88,8 +93,20 @@ func assertValidWeaponSetSolution(
 		}
 	}
 
-	// Per-weapon-set connectivity (M U W_k) and strict target isolation
+	// Per-weapon-set connectivity (M U W_k), conditional satisfaction, and strict target isolation
 	for _, k := range []string{"1", "2", "3"} {
+		unionSet := make(map[string]bool, len(visMain)+len(wsSets[k]))
+		for m := range mainSet {
+			unionSet[m] = true
+		}
+		for id := range wsSets[k] {
+			unionSet[id] = true
+		}
+		for id := range wsSets[k] {
+			if !g.IsCondSatisfied(id, unionSet) {
+				t.Fatalf("weapon set %s node %s violates unlock condition (unlock=%+v)", k, id, g.Nodes[id].Unlock)
+			}
+		}
 		vis := make(map[string]bool, len(visMain)+len(wsSets[k]))
 		bq := make([]string, 0, len(visMain)+len(wsSets[k]))
 		for m := range visMain {
@@ -230,4 +247,92 @@ func TestKaBaAkhThreeWeaponSetsRealPoE2Benchmark(t *testing.T) {
 	if res.EffectivePoints > 118 {
 		t.Fatalf("expected EffectivePoints <= 118 manual reference, got %d", res.EffectivePoints)
 	}
+}
+
+func TestWeaponSetsNeverTraverseLockedConditionalBridge(t *testing.T) {
+	// Regression test for user screenshot: when a conditional hidden passive sits on a shorter geometric shortcut
+	// between main trunk and Weapon Set I / II targets (both synthetic & real PoE2 Duelist #55483 決戰宗師 / #51850 叛徒之路 area)
+	// WITHOUT its prerequisite gates allocated, incremental trunk stems & branch routing MUST NEVER step across the locked
+	// conditional passive (which would get pruned on tree reconciliation and strand floating red/green branches).
+	raw := []byte(`{
+		"version": "1.0",
+		"maxPoints": 123,
+		"classes": [{"id": 3, "startNode": "0"}],
+		"nodes": {
+			"0": {"id": "0", "kind": "start"},
+			"1": {"id": "1", "kind": "small"},
+			"2": {"id": "2", "kind": "small"},
+			"99": {"id": "99", "kind": "notable", "condHidden": true, "unlock": {"nodes": ["80", "81"]}},
+			"80": {"id": "80", "kind": "notable"},
+			"81": {"id": "81", "kind": "notable"},
+			"3": {"id": "3", "kind": "small"},
+			"4": {"id": "4", "kind": "small"},
+			"10": {"id": "10", "kind": "notable"},
+			"11": {"id": "11", "kind": "notable"},
+			"20": {"id": "20", "kind": "small"},
+			"21": {"id": "21", "kind": "small"},
+			"22": {"id": "22", "kind": "small"},
+			"23": {"id": "23", "kind": "small"},
+			"24": {"id": "24", "kind": "small"}
+		},
+		"edges": [
+			["0","1"],["1","2"],["2","99"],["99","3"],["3","4"],
+			["4","10"],["4","11"],
+			["1","80"],["1","81"],
+			["0","20"],["20","21"],["21","22"],["22","23"],["23","24"],["24","3"]
+		]
+	}`)
+	g, err := LoadGraph(raw)
+	if err != nil {
+		t.Fatalf("LoadGraph: %v", err)
+	}
+	// Budget=3 forces shared corridor promotion to reach "4", while "99" is a 3-hop locked shortcut vs 6-hop legal corridor "20..24->3".
+	wsPref := map[string][]string{
+		"1": {"10"},
+		"2": {"11"},
+	}
+	res, err := g.Solve(context.Background(), SolveRequest{
+		ClassID:            3,
+		KeepAllocated:      false,
+		WeaponSetPreferred: wsPref,
+		WeaponSetBudget:    3,
+		MaxWeaponSets:      3,
+	}, nil)
+	if err != nil {
+		t.Fatalf("Solve synthetic locked bridge: %v", err)
+	}
+	assertValidWeaponSetSolution(t, g, 3, 3, nil, wsPref, res)
+	for _, a := range res.Allocated {
+		if a == "99" {
+			t.Fatalf("locked conditional bridge 99 illegally traversed by main trunk: %v", res.Allocated)
+		}
+	}
+
+	// Real PoE2 tree_1_0.json test in Duelist bottom-right quadrant with 0 Main Preferred and Weapon Set I/II/III targets
+	// near conditional hidden clusters (#55483 決戰宗師, #51850 叛徒之路, #22247 汙穢鮮血之罈) WITHOUT unlocking their gates!
+	jsonPath := filepath.Join("..", "..", "frontend", "assets", "tree_1_0.json")
+	treeRaw, err := os.ReadFile(jsonPath)
+	if err != nil {
+		t.Fatalf("read tree_1_0.json: %v", err)
+	}
+	realG, err := LoadGraph(treeRaw)
+	if err != nil {
+		t.Fatalf("LoadGraph real: %v", err)
+	}
+	realWSPref := map[string][]string{
+		"1": {"19337", "24753", "27108"},
+		"2": {"44605", "47363", "18496"},
+		"3": {"42813", "61197"},
+	}
+	realRes, err := realG.Solve(context.Background(), SolveRequest{
+		ClassID:            3,
+		KeepAllocated:      false,
+		WeaponSetPreferred: realWSPref,
+		WeaponSetBudget:    30,
+		MaxWeaponSets:      3,
+	}, nil)
+	if err != nil {
+		t.Fatalf("Solve real Duelist 0-main-pref 3-weapon-sets: %v", err)
+	}
+	assertValidWeaponSetSolution(t, realG, 3, 30, nil, realWSPref, realRes)
 }
