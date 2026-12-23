@@ -75,7 +75,7 @@ func fetchPoBBinRaw(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", "poe2-passive-solver/17")
+	req.Header.Set("User-Agent", "poe2-passive-solver/19")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("failed to fetch pobb.in/%s: %w", id, err)
@@ -189,14 +189,30 @@ func DecodePoBInput(ctx context.Context, input string) (*PoBImportResult, error)
 		return parseNodeListCSV(a + "," + b)
 	}
 	ws := map[string][]string{}
-	if w1 := mergeCSV(spec.WS1Elem.Nodes, spec.WeaponSet1); len(w1) > 0 {
-		ws["1"] = w1
-	}
-	if w2 := mergeCSV(spec.WS2Elem.Nodes, spec.WeaponSet2); len(w2) > 0 {
-		ws["2"] = w2
-	}
-	if w3 := mergeCSV(spec.WS3Elem.Nodes, spec.WeaponSet3); len(w3) > 0 {
-		ws["3"] = w3
+	wsMembership := make(map[string]bool, 96)
+	for _, entry := range []struct {
+		key     string
+		elemCSV string
+		attrCSV string
+	}{
+		{"1", spec.WS1Elem.Nodes, spec.WeaponSet1},
+		{"2", spec.WS2Elem.Nodes, spec.WeaponSet2},
+		{"3", spec.WS3Elem.Nodes, spec.WeaponSet3},
+	} {
+		rawWS := mergeCSV(entry.elemCSV, entry.attrCSV)
+		if len(rawWS) == 0 {
+			continue
+		}
+		dedup := make([]string, 0, len(rawWS))
+		for _, id := range rawWS {
+			if !wsMembership[id] {
+				wsMembership[id] = true
+				dedup = append(dedup, id)
+			}
+		}
+		if len(dedup) > 0 {
+			ws[entry.key] = dedup
+		}
 	}
 	if len(ws) == 0 {
 		ws = nil
@@ -205,12 +221,6 @@ func DecodePoBInput(ctx context.Context, input string) (*PoBImportResult, error)
 	// Official PoB2 includes all WeaponSet1/2/3 node IDs inside <Spec nodes="..."> as well.
 	// Subtract WeaponSet1/2/3 IDs from Nodes so Nodes holds shared main + ascendancy passives
 	// and WeaponSets["1"/"2"/"3"] holds each set's exclusive passives cleanly.
-	wsMembership := make(map[string]bool, 96)
-	for _, k := range []string{"1", "2", "3"} {
-		for _, id := range ws[k] {
-			wsMembership[id] = true
-		}
-	}
 	rawNodes := parseNodeListCSV(spec.Nodes)
 	sharedNodes := make([]string, 0, len(rawNodes))
 	for _, id := range rawNodes {

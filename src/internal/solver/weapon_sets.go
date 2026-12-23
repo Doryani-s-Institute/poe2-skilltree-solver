@@ -34,9 +34,10 @@ func (g *Graph) hasWeaponSetTargets(req SolveRequest) bool {
 type wsPlanScore struct {
 	overflow     int   // sum_k max(0, |W_k| - budget); 0 means within budget
 	effectivePts int   // |M| + max_k |W_k|
-	sumSetPts    int   // sum_k |W_k|
+	sumSetPts    int   // sum_k |W_k| (higher is preferred on tie -> exclusive branches stay in weapon sets)
 	totalAlloc   int   // |M| + sum_k |W_k|
-	geoTie       int64 // deterministic geometric smoothness tie-breaker
+	nonAttrSpill int   // non-preferred non-attribute small nodes placed on M (lower is preferred -> spill +5 Attr travel nodes first)
+	geoTie       int64 // deterministic geometric smoothness minus per-group stat affinity bonus
 }
 
 func (a wsPlanScore) betterThan(b wsPlanScore) bool {
@@ -50,7 +51,10 @@ func (a wsPlanScore) betterThan(b wsPlanScore) bool {
 		return a.totalAlloc < b.totalAlloc
 	}
 	if a.sumSetPts != b.sumSetPts {
-		return a.sumSetPts < b.sumSetPts
+		return a.sumSetPts > b.sumSetPts
+	}
+	if a.nonAttrSpill != b.nonAttrSpill {
+		return a.nonAttrSpill < b.nonAttrSpill
 	}
 	return a.geoTie < b.geoTie
 }
@@ -409,16 +413,15 @@ func (g *Graph) solveWeaponSetsCore(
 	if req.KeepAllocated {
 		for _, a := range req.Allocated {
 			if !roots[a] && g.IsNodeAllowed(a, startNode, req.AllowOracle) {
-				keepMain[a] = true
-				if prevK := lockedExclusive[a]; prevK != "" {
-					delete(setPref[prevK], a)
-					delete(lockedExclusive, a)
-					mainPref[a] = true
+				// Never let stale global allocations override an explicit Weapon Set preferred mark!
+				if lockedExclusive[a] != "" {
+					continue
 				}
+				keepMain[a] = true
 			}
 		}
 		for _, ra := range req.RemoteAllocated {
-			if !roots[ra] && g.IsNodeAllowed(ra, startNode, req.AllowOracle) {
+			if !roots[ra] && g.IsNodeAllowed(ra, startNode, req.AllowOracle) && lockedExclusive[ra] == "" {
 				keepMain[ra] = true
 			}
 		}
@@ -535,6 +538,15 @@ func (g *Graph) solveWeaponSetsCore(
 		return conn
 	}
 
+	// Precompute per-group stat affinity costs (strictly sub-PointUnit so passive point count is never increased)
+	mainAffCosts := g.buildAffinityNodeCosts(mainPref)
+	setAffCosts := map[string]map[string]int64{
+		"1": g.buildAffinityNodeCosts(setTargets["1"]),
+		"2": g.buildAffinityNodeCosts(setTargets["2"]),
+		"3": g.buildAffinityNodeCosts(setTargets["3"]),
+	}
+	keepMainList := sortedMapKeys(keepMain)
+
 	calcGeoTie := func(alloc []string, ws map[string][]string) int64 {
 		active := make(map[string]bool, len(roots)+len(alloc)+96)
 		for r := range roots {
@@ -556,6 +568,24 @@ func (g *Graph) solveWeaponSetsCore(
 				}
 			}
 		}
+		if mainAffCosts != nil {
+			for _, a := range alloc {
+				if c, ok := mainAffCosts[a]; ok {
+					tie -= (PointUnit - c)
+				}
+			}
+		}
+		for _, k := range activeKeys {
+			aff := setAffCosts[k]
+			if aff == nil {
+				continue
+			}
+			for _, id := range ws[k] {
+				if c, ok := aff[id]; ok {
+					tie -= (PointUnit - c)
+				}
+			}
+		}
 		return tie
 	}
 
@@ -574,11 +604,21 @@ func (g *Graph) solveWeaponSetsCore(
 			}
 		}
 		mainPts := len(trunk.Allocated)
+		nonAttrSpill := 0
+		for _, a := range trunk.Allocated {
+			if mainPref[a] || keepMain[a] {
+				continue
+			}
+			if n := g.Nodes[a]; n != nil && n.Kind == "small" && !n.Attr {
+				nonAttrSpill++
+			}
+		}
 		return wsPlanScore{
 			overflow:     overflow,
 			effectivePts: mainPts + maxSet,
 			sumSetPts:    sumSet,
 			totalAlloc:   mainPts + sumSet,
+			nonAttrSpill: nonAttrSpill,
 			geoTie:       calcGeoTie(trunk.Allocated, ws),
 		}, maxSet
 	}
@@ -604,27 +644,48 @@ func (g *Graph) solveWeaponSetsCore(
 				forbid[id] = true
 			}
 		}
+		var allocArg []string
+		if req.KeepAllocated {
+			allocArg = keepMainList
+		}
 		tReq := SolveRequest{
 			ClassID:         req.ClassID,
 			ExtraStartNodes: req.ExtraStartNodes,
 			AllowOracle:     req.AllowOracle,
 			KeepAllocated:   req.KeepAllocated,
-			Allocated:       req.Allocated,
+			Allocated:       allocArg,
 			Preferred:       sortedMapKeys(terms),
 			RemoteAllocated: req.RemoteAllocated,
 			RemoteEligible:  req.RemoteEligible,
 			RequiredSockets: req.RequiredSockets,
 		}
-		tr, err := g.solveCoreWithForbid(ctx, tReq, nil, forbid, nil)
+		tr, err := g.solveCoreWithForbid(ctx, tReq, mainAffCosts, forbid, nil)
 		if err != nil {
 			// Fallback if a lockedExclusive node sits on the ONLY graph bridge to a main target
-			tr, err = g.solveCoreWithForbid(ctx, tReq, nil, unwantedKeystones, nil)
+			tr, err = g.solveCoreWithForbid(ctx, tReq, mainAffCosts, unwantedKeystones, nil)
 			if err != nil {
 				return nil, nil, err
 			}
 		}
 		return tr, connectedMainOf(tr.Allocated), nil
 	}
+
+	// Reusable dense-integer BFS scratch buffers for solveSingleBranch (eliminates ~300MB of string-map allocs!)
+	nAllNodes := len(g.NodeList)
+	sbAllowed := make([]bool, nAllNodes)
+	for i, nid := range g.NodeList {
+		sbAllowed[i] = g.IsNodeAllowed(nid, startNode, req.AllowOracle)
+	}
+	sbConnStamp := make([]int32, nAllNodes)
+	sbForbStamp := make([]int32, nAllNodes)
+	sbVisM := make([]int32, nAllNodes)
+	sbDistM := make([]int, nAllNodes)
+	sbVisT := make([]int32, nAllNodes)
+	sbDistT := make([]int, nAllNodes)
+	sbInEllipse := make([]int32, nAllNodes)
+	sbBQ := make([]int, 0, 1024)
+	sbTQ := make([]int, 0, 512)
+	var sbStamp int32
 
 	solveSingleBranch := func(k string, connMainList []string, connMain map[string]bool, extraForbid map[string]bool) ([]string, error) {
 		var terms []string
@@ -638,10 +699,19 @@ func (g *Graph) solveWeaponSetsCore(
 		}
 		sort.Strings(terms)
 
-		forbid := make(map[string]bool, len(allGlobalOnly)+len(lockedExclusive)+len(extraForbid)+32)
+		sbStamp++
+		st := sbStamp
+
+		for m := range connMain {
+			if idx, ok := g.NodeIdx[m]; ok {
+				sbConnStamp[idx] = st
+			}
+		}
 		for gid := range allGlobalOnly {
 			if !connMain[gid] {
-				forbid[gid] = true
+				if idx, ok := g.NodeIdx[gid]; ok {
+					sbForbStamp[idx] = st
+				}
 			}
 		}
 		for _, j := range allowedSetKeys {
@@ -650,13 +720,126 @@ func (g *Graph) solveWeaponSetsCore(
 			}
 			for id := range setTargets[j] {
 				if !connMain[id] {
-					forbid[id] = true
+					if idx, ok := g.NodeIdx[id]; ok {
+						sbForbStamp[idx] = st
+					}
 				}
 			}
 		}
 		for id := range extraForbid {
 			if !connMain[id] {
-				forbid[id] = true
+				if idx, ok := g.NodeIdx[id]; ok {
+					sbForbStamp[idx] = st
+				}
+			}
+		}
+
+		// Build planned set for conditional-gate check in this branch (connMain U setTargets[k])
+		plannedBranch := make(map[string]bool, len(connMain)+len(setTargets[k]))
+		for m := range connMain {
+			plannedBranch[m] = true
+		}
+		for t := range setTargets[k] {
+			plannedBranch[t] = true
+		}
+
+		// Local neighborhood bounding using dense integer arrays & reusable stamps:
+		// keeps Dreyfus-Wagner exact DP on <=12 terminals under ~3ms with near-zero allocations!
+		sbBQ = sbBQ[:0]
+		for m := range connMain {
+			if idx, ok := g.NodeIdx[m]; ok {
+				sbVisM[idx] = st
+				sbDistM[idx] = 0
+				sbBQ = append(sbBQ, idx)
+			}
+		}
+		for h := 0; h < len(sbBQ); h++ {
+			u := sbBQ[h]
+			du := sbDistM[u]
+			for _, v := range g.AdjIdx[u] {
+				if sbVisM[v] == st || sbForbStamp[v] == st || !sbAllowed[v] {
+					continue
+				}
+				if nv := g.NodeArr[v]; nv != nil && nv.Unlock != nil && nv.Unlock.Asc == "" && !g.IsCondSatisfied(g.NodeList[v], plannedBranch) {
+					continue
+				}
+				sbVisM[v] = st
+				sbDistM[v] = du + 1
+				sbBQ = append(sbBQ, v)
+			}
+		}
+		maxTermD := 0
+		for _, t := range terms {
+			tIdx, okI := g.NodeIdx[t]
+			if !okI || sbVisM[tIdx] != st {
+				return nil, ErrUnreachableTarget
+			}
+			if dt := sbDistM[tIdx]; dt > maxTermD {
+				maxTermD = dt
+			}
+		}
+		hopBound := maxTermD + 6
+		if hopBound < 8 {
+			hopBound = 8
+		}
+		// Reverse BFS from terms to keep only vertices inside the local ellipse between connMain and terms!
+		sbTQ = sbTQ[:0]
+		for _, t := range terms {
+			if idx, ok := g.NodeIdx[t]; ok {
+				sbVisT[idx] = st
+				sbDistT[idx] = 0
+				sbTQ = append(sbTQ, idx)
+			}
+		}
+		for h := 0; h < len(sbTQ); h++ {
+			u := sbTQ[h]
+			du := sbDistT[u]
+			if du >= hopBound+2 {
+				continue
+			}
+			for _, v := range g.AdjIdx[u] {
+				if sbVisT[v] == st {
+					continue
+				}
+				if sbConnStamp[v] != st {
+					if sbForbStamp[v] == st || !sbAllowed[v] {
+						continue
+					}
+					if nv := g.NodeArr[v]; nv != nil && nv.Unlock != nil && nv.Unlock.Asc == "" && !g.IsCondSatisfied(g.NodeList[v], plannedBranch) {
+						continue
+					}
+				}
+				sbVisT[v] = st
+				sbDistT[v] = du + 1
+				if sbConnStamp[v] != st {
+					sbTQ = append(sbTQ, v)
+				}
+			}
+		}
+
+		// Boundary-only forbid seal: mark inside-ellipse nodes (connMain U {v: dMain<=hopBound && dTerm<=hopBound+2})
+		// and forbid only their direct exterior neighbors (~40-80 entries instead of ~4,200!).
+		for _, u := range sbTQ {
+			if sbConnStamp[u] == st || (sbVisM[u] == st && sbDistM[u] <= hopBound && sbDistT[u] <= hopBound+2) {
+				sbInEllipse[u] = st
+			}
+		}
+		forbid := make(map[string]bool, 96)
+		sealNeighbors := func(u int) {
+			for _, v := range g.AdjIdx[u] {
+				if sbConnStamp[v] != st && sbInEllipse[v] != st {
+					forbid[g.NodeList[v]] = true
+				}
+			}
+		}
+		for m := range connMain {
+			if idx, ok := g.NodeIdx[m]; ok {
+				sealNeighbors(idx)
+			}
+		}
+		for _, u := range sbTQ {
+			if sbInEllipse[u] == st {
+				sealNeighbors(u)
 			}
 		}
 
@@ -668,95 +851,7 @@ func (g *Graph) solveWeaponSetsCore(
 			Allocated:       connMainList,
 			Preferred:       terms,
 		}
-		// Build planned set for conditional-gate check in this branch (connMain U setTargets[k])
-		plannedBranch := make(map[string]bool, len(connMain)+len(setTargets[k]))
-		for m := range connMain {
-			plannedBranch[m] = true
-		}
-		for t := range setTargets[k] {
-			plannedBranch[t] = true
-		}
-
-		// Local neighborhood bounding: prune distant regions of the 4,476-node tree that cannot lie on an optimal branch
-		// between connMain and terms. Keeps Dreyfus-Wagner exact DP on <=12 terminals under ~5ms instead of 500ms!
-		dMain := make(map[string]int, 512)
-		bq := make([]string, 0, len(connMain)+256)
-		for m := range connMain {
-			dMain[m] = 0
-			bq = append(bq, m)
-		}
-		sort.Strings(bq)
-		for h := 0; h < len(bq); h++ {
-			u := bq[h]
-			du := dMain[u]
-			for _, v := range g.Adj[u] {
-				if _, seen := dMain[v]; seen {
-					continue
-				}
-				if forbid[v] || !g.IsNodeAllowed(v, startNode, req.AllowOracle) || !g.IsCondSatisfied(v, plannedBranch) {
-					continue
-				}
-				dMain[v] = du + 1
-				bq = append(bq, v)
-			}
-		}
-		maxTermD := 0
-		allTermsReachable := true
-		for _, t := range terms {
-			dt, okD := dMain[t]
-			if !okD {
-				allTermsReachable = false
-				break
-			}
-			if dt > maxTermD {
-				maxTermD = dt
-			}
-		}
-		if !allTermsReachable {
-			return nil, ErrUnreachableTarget
-		}
-		hopBound := maxTermD + 6
-		if hopBound < 8 {
-			hopBound = 8
-		}
-		// Reverse BFS from terms so we only keep vertices inside the local ellipse between connMain and terms!
-		dTerm := make(map[string]int, 256)
-		tq := make([]string, 0, len(terms)+128)
-		for _, t := range terms {
-			dTerm[t] = 0
-			tq = append(tq, t)
-		}
-		for h := 0; h < len(tq); h++ {
-			u := tq[h]
-			du := dTerm[u]
-			if du >= hopBound+2 {
-				continue
-			}
-			for _, v := range g.Adj[u] {
-				if _, seen := dTerm[v]; seen {
-					continue
-				}
-				if !connMain[v] && (forbid[v] || !g.IsNodeAllowed(v, startNode, req.AllowOracle) || !g.IsCondSatisfied(v, plannedBranch)) {
-					continue
-				}
-				dTerm[v] = du + 1
-				if !connMain[v] {
-					tq = append(tq, v)
-				}
-			}
-		}
-		for nid := range g.Nodes {
-			if connMain[nid] || forbid[nid] {
-				continue
-			}
-			dm, okM := dMain[nid]
-			dt, okT := dTerm[nid]
-			if !okM || !okT || dm > hopBound || dt > hopBound+2 {
-				forbid[nid] = true
-			}
-		}
-
-		bRes, err := g.solveCoreWithForbid(ctx, bReq, nil, forbid, nil)
+		bRes, err := g.solveCoreWithForbid(ctx, bReq, setAffCosts[k], forbid, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -823,7 +918,7 @@ func (g *Graph) solveWeaponSetsCore(
 			lbScore, _ := scoreCandidate(tr, indepLists)
 			if lbScore.overflow > cutoff.overflow ||
 				(lbScore.overflow == cutoff.overflow && lbScore.effectivePts > cutoff.effectivePts) ||
-				(lbScore.overflow == cutoff.overflow && lbScore.effectivePts == cutoff.effectivePts && lbScore.totalAlloc >= cutoff.totalAlloc) {
+				(lbScore.overflow == cutoff.overflow && lbScore.effectivePts == cutoff.effectivePts && lbScore.totalAlloc > cutoff.totalAlloc) {
 				return nil, ErrUnreachableTarget
 			}
 		}
@@ -1347,6 +1442,7 @@ func (g *Graph) solveWeaponSetsCore(
 				id        string
 				dist      int
 				nearOther int
+				isAttr    bool
 			}
 			var cands []frontItem
 			for _, v := range cur.ws[overK] {
@@ -1368,7 +1464,9 @@ func (g *Graph) solveWeaponSetsCore(
 						}
 					}
 				}
-				cands = append(cands, frontItem{id: v, dist: d, nearOther: near})
+				nv := g.Nodes[v]
+				isAttr := nv != nil && nv.Attr
+				cands = append(cands, frontItem{id: v, dist: d, nearOther: near, isAttr: isAttr})
 			}
 			if len(cands) == 0 {
 				break
@@ -1377,13 +1475,20 @@ func (g *Graph) solveWeaponSetsCore(
 				if cands[i].dist != cands[j].dist {
 					return cands[i].dist < cands[j].dist
 				}
+				hasOtherI, hasOtherJ := cands[i].nearOther > 0, cands[j].nearOther > 0
+				if hasOtherI != hasOtherJ {
+					return hasOtherI
+				}
+				if cands[i].isAttr != cands[j].isAttr {
+					return cands[i].isAttr
+				}
 				if cands[i].nearOther != cands[j].nearOther {
 					return cands[i].nearOther > cands[j].nearOther
 				}
 				return cands[i].id < cands[j].id
 			})
-			if len(cands) > 5 {
-				cands = cands[:5]
+			if len(cands) > 8 {
+				cands = cands[:8]
 			}
 			var bestStep *wsCandidate
 			for _, c := range cands {
@@ -1407,10 +1512,18 @@ func (g *Graph) solveWeaponSetsCore(
 		return cur
 	}
 
+	// 3. Bottom-Up Overflow Relief: relieve BOTH seed0 and seed1 (and current best if distinct) independently
+	// so a relieved seed0 with a suboptimal detour NEVER preempts relieving a better-corridor seed1!
 	if seed0 != nil && seed0.score.overflow > 0 {
 		rel0 := relieveOverflow(seed0)
 		if rel0.score.betterThan(best.score) {
 			best = rel0
+		}
+	}
+	if seed1 != nil && seed1.score.overflow > 0 {
+		rel1 := relieveOverflow(seed1)
+		if rel1.score.betterThan(best.score) {
+			best = rel1
 		}
 	}
 	if best.score.overflow > 0 {
@@ -1538,8 +1651,24 @@ func (g *Graph) solveWeaponSetsCore(
 			return touched
 		}
 
+		isCondGateInMain := func(u string) bool {
+			for a := range mainAllocSet {
+				if a == u {
+					continue
+				}
+				if n := g.Nodes[a]; n != nil && n.Unlock != nil && n.Unlock.Asc == "" {
+					for _, reqG := range n.Unlock.Nodes {
+						if reqG == u {
+							return true
+						}
+					}
+				}
+			}
+			return false
+		}
+
 		changedDemote := false
-		for guard := 0; guard < 96; guard++ {
+		for guard := 0; guard < 128; guard++ {
 			maxW := 0
 			for _, k := range activeKeys {
 				if len(wsSets[k]) > maxW {
@@ -1549,8 +1678,18 @@ func (g *Graph) solveWeaponSetsCore(
 
 			stepped := false
 			mainList := sortedMapKeys(mainAllocSet)
+			// Order candidates so non-attribute cluster small passives are reclaimed into weapon sets BEFORE generic +5 Attr nodes!
+			sort.Slice(mainList, func(i, j int) bool {
+				ni, nj := g.Nodes[mainList[i]], g.Nodes[mainList[j]]
+				ai := ni != nil && ni.Attr
+				aj := nj != nil && nj.Attr
+				if ai != aj {
+					return !ai
+				}
+				return mainList[i] < mainList[j]
+			})
 			for _, u := range mainList {
-				if remSet[u] || roots[u] || mainPref[u] || g.isGlobalOnlyNode(u) {
+				if remSet[u] || roots[u] || mainPref[u] || g.isGlobalOnlyNode(u) || isCondGateInMain(u) {
 					continue
 				}
 				if mainDegree(u) != 1 {
@@ -1622,7 +1761,7 @@ func (g *Graph) solveWeaponSetsCore(
 					tipForSet := make(map[string]string, len(tied))
 					usedTip := make(map[string]bool)
 					for _, u := range mainList {
-						if remSet[u] || roots[u] || mainPref[u] || g.isGlobalOnlyNode(u) || usedTip[u] {
+						if remSet[u] || roots[u] || mainPref[u] || g.isGlobalOnlyNode(u) || isCondGateInMain(u) || usedTip[u] {
 							continue
 						}
 						if mainDegree(u) != 1 {
@@ -1648,6 +1787,94 @@ func (g *Graph) solveWeaponSetsCore(
 					}
 				}
 			}
+
+			// Zero-cost exclusive side-branch reclamation: even for the bottleneck set (len == maxW),
+			// as long as len(W_k) + 1 <= budget, moving a degree-1 single-set side-branch leaf from Global M
+			// into W_k keeps EffectivePoints = (|M|-1) + (maxW+1) UNCHANGED while keeping non-main weapon-set
+			// branches inside their weapon set (non-attribute cluster nodes reclaimed first).
+			for _, u := range mainList {
+				if remSet[u] || roots[u] || mainPref[u] || g.isGlobalOnlyNode(u) || isCondGateInMain(u) {
+					continue
+				}
+				if mainDegree(u) != 1 {
+					continue
+				}
+				touched := touchingWeaponSets(u)
+				if len(touched) == 1 {
+					k := touched[0]
+					if len(wsSets[k])+1 <= budget {
+						delete(mainAllocSet, u)
+						wsSets[k][u] = true
+						stepped = true
+						changedDemote = true
+						break
+					}
+				}
+			}
+			if stepped {
+				continue
+			}
+
+			// Cluster-for-Attribute Spill Swap: when W_k is at budget cap and Global M still carries a
+			// degree-1 non-attribute cluster leaf u touching only W_k while W_k holds a generic +5 Attribute
+			// travel node v adjacent to M\{u}, swap (u: M->W_k, v: W_k->M) at zero point/budget cost!
+			for _, u := range mainList {
+				nu := g.Nodes[u]
+				if nu == nil || nu.Kind != "small" || nu.Attr || remSet[u] || roots[u] || mainPref[u] || g.isGlobalOnlyNode(u) || isCondGateInMain(u) {
+					continue
+				}
+				if mainDegree(u) != 1 {
+					continue
+				}
+				touched := touchingWeaponSets(u)
+				if len(touched) != 1 {
+					continue
+				}
+				k := touched[0]
+				if len(wsSets[k]) < budget {
+					continue
+				}
+				wsCandList := sortedMapKeys(wsSets[k])
+				swapped := false
+				for _, v := range wsCandList {
+					if lockedExclusive[v] != "" {
+						continue
+					}
+					nv := g.Nodes[v]
+					if nv == nil || nv.Kind != "small" || !nv.Attr {
+						continue
+					}
+					adjToMain := false
+					for _, nb := range g.Adj[v] {
+						if nb != u && (roots[nb] || (mainAllocSet[nb] && !remSet[nb])) {
+							adjToMain = true
+							break
+						}
+					}
+					if !adjToMain {
+						continue
+					}
+					// Verify conditional satisfaction in trial main set (M \ {u} U {v})
+					delete(mainAllocSet, u)
+					mainAllocSet[v] = true
+					if g.IsCondSatisfied(v, mainAllocSet) {
+						delete(wsSets[k], v)
+						wsSets[k][u] = true
+						swapped = true
+						changedDemote = true
+						break
+					}
+					delete(mainAllocSet, v)
+					mainAllocSet[u] = true
+				}
+				if swapped {
+					stepped = true
+					break
+				}
+			}
+			if stepped {
+				continue
+			}
 			break
 		}
 
@@ -1665,6 +1892,43 @@ func (g *Graph) solveWeaponSetsCore(
 				trunk:     &trCopy,
 				connMain:  connectedMainOf(newAlloc),
 				ws:        newWS,
+				score:     sc,
+				maxSetPts: maxS,
+			}
+		}
+	}
+
+	// Even when KeepAllocated is true, strip stale dead-end +5 Attribute travel stubs off the final Main Trunk
+	// that are not preferred targets, remote origins, or attached to any weapon set branch.
+	if req.KeepAllocated && best.score.overflow == 0 {
+		mainAllocSet := make(map[string]bool, len(best.trunk.Allocated))
+		for _, a := range best.trunk.Allocated {
+			mainAllocSet[a] = true
+		}
+		postProt := make(map[string]bool, len(mainPref)+len(best.trunk.RemoteAllocated)+64)
+		for p := range mainPref {
+			postProt[p] = true
+		}
+		for _, r := range best.trunk.RemoteAllocated {
+			postProt[r] = true
+		}
+		for _, k := range activeKeys {
+			for _, id := range best.ws[k] {
+				postProt[id] = true
+			}
+		}
+		beforeLen := len(mainAllocSet)
+		g.pruneDeadEndAttrLeaves(mainAllocSet, postProt, roots)
+		if len(mainAllocSet) < beforeLen {
+			newAlloc := sortedMapKeys(mainAllocSet)
+			trCopy := *best.trunk
+			trCopy.Allocated = newAlloc
+			trCopy.TotalPoints = len(newAlloc)
+			sc, maxS := scoreCandidate(&trCopy, best.ws)
+			best = &wsCandidate{
+				trunk:     &trCopy,
+				connMain:  connectedMainOf(newAlloc),
+				ws:        best.ws,
 				score:     sc,
 				maxSetPts: maxS,
 			}

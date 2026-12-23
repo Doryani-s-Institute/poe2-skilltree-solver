@@ -462,11 +462,13 @@ html, body {
 
 /* Toolbar Row */
 .toolbar-row {
-  padding: 9px 14px 8px;
+  padding: 8px 14px 7px;
   display: flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  row-gap: 6px;
+  column-gap: 12px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
   z-index: 30;
@@ -763,23 +765,30 @@ html, body {
 
 .inspector-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 4px 8px;
 }
 .inspector-title {
   font-size: 14px;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .inspector-header-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 .point-counter {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--gold);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .point-counter.over {
   color: var(--danger);
@@ -2978,17 +2987,17 @@ html, body {
   flex: 1;
   padding: 4px 6px;
   border-radius: 6px;
-  border: 1px solid rgba(255,255,255,0.12);
-  background: rgba(255,255,255,0.04);
-  color: #cbd5e1;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-ctrl);
+  color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
 }
 .nearby-hop-btn.active {
-  background: rgba(251, 191, 36, 0.22);
-  border-color: rgba(251, 191, 36, 0.7);
-  color: #fef3c7;
+  background: var(--gold-bg-soft);
+  border-color: var(--gold-border);
+  color: var(--gold);
 }
 .nearby-item {
   display: flex;
@@ -2996,14 +3005,14 @@ html, body {
   gap: 4px;
   padding: 7px 9px;
   border-radius: 8px;
-  border: 1px solid rgba(255,255,255,0.07);
-  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
   margin-bottom: 6px;
   cursor: pointer;
 }
 .nearby-item:hover {
-  border-color: rgba(251, 191, 36, 0.55);
-  background: rgba(30, 41, 59, 0.75);
+  border-color: var(--gold-border);
+  background: var(--bg-ctrl);
 }
 .nearby-item-top {
   display: flex;
@@ -3014,20 +3023,21 @@ html, body {
 .nearby-item-name {
   font-weight: 700;
   font-size: 12.5px;
-  color: #f8fafc;
+  color: var(--text-main);
 }
-.nearby-item-name.keystone { color: #fbbf24; }
+.nearby-item-name.keystone { color: var(--gold); }
 .nearby-hop-pill {
   padding: 1px 6px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
-  background: rgba(251, 191, 36, 0.2);
-  color: #fde68a;
+  background: var(--gold-bg-soft);
+  color: var(--gold);
+  border: 1px solid var(--gold-border);
 }
 .nearby-item-stats {
   font-size: 11px;
-  color: #94a3b8;
+  color: var(--text-muted);
   line-height: 1.35;
 }
 .nearby-item-actions {
@@ -3042,8 +3052,8 @@ html, body {
   gap: 2px;
   padding: 2px 4px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-ctrl);
   margin-left: 4px;
 }
 .ws-opt {
@@ -3051,24 +3061,27 @@ html, body {
   border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
-  color: #cbd5e1;
+  color: var(--text-muted);
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
-.ws-opt:hover { background: rgba(255,255,255,0.08); }
-.ws-opt.active { background: rgba(229, 193, 123, 0.22); border-color: rgba(229, 193, 123, 0.65); color: #fef3c7; }
-.ws-opt.ws-1.active { background: rgba(248, 113, 113, 0.24); border-color: rgba(248, 113, 113, 0.8); color: #fecaca; }
-.ws-opt.ws-2.active { background: rgba(52, 211, 153, 0.24); border-color: rgba(52, 211, 153, 0.8); color: #a7f3d0; }
-.ws-opt.ws-3.active { background: rgba(96, 165, 250, 0.24); border-color: rgba(96, 165, 250, 0.8); color: #bfdbfe; }
+.ws-opt:hover { background: var(--bg-ctrl-hover); color: var(--text-main); }
+.ws-opt.active { background: var(--gold-bg-soft); border-color: var(--gold-border); color: var(--gold); }
+.ws-opt.ws-1.active { background: rgba(248, 113, 113, 0.22); border-color: rgba(248, 113, 113, 0.78); color: #f87171; }
+.ws-opt.ws-2.active { background: rgba(52, 211, 153, 0.22); border-color: rgba(52, 211, 153, 0.78); color: #10b981; }
+.ws-opt.ws-3.active { background: rgba(96, 165, 250, 0.22); border-color: rgba(96, 165, 250, 0.78); color: #3b82f6; }
+html[data-theme="dark"] .ws-opt.ws-1.active { color: #fecaca; }
+html[data-theme="dark"] .ws-opt.ws-2.active { color: #a7f3d0; }
+html[data-theme="dark"] .ws-opt.ws-3.active { color: #bfdbfe; }
 .ws-opt.ws-3.locked { opacity: 0.55; }
 .ws-cnt { font-variant-numeric: tabular-nums; opacity: 0.9; }
 .ws-budget-pill {
   padding: 2px 6px;
   font-size: 11px;
   font-weight: 700;
-  color: #94a3b8;
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -3156,9 +3169,39 @@ html, body {
   border-radius: 6px;
   font-size: 11px;
   line-height: 1.35;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--bg-ctrl);
+  border: 1px solid var(--border-strong);
   color: var(--text-muted);
+}
+
+/* ==================== v19: Responsive Compact Layout for Narrow Viewports ==================== */
+@media (max-width: 1280px) {
+  .plan-sidebar {
+    width: 192px;
+    min-width: 192px;
+    padding: 10px 8px;
+  }
+  .inspector-panel {
+    width: 268px;
+    min-width: 268px;
+  }
+  .top-bar {
+    padding: 5px 10px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .plan-sidebar {
+    width: 168px;
+    min-width: 168px;
+  }
+  .inspector-panel {
+    width: 242px;
+    min-width: 242px;
+  }
+  .generation-hint {
+    display: none;
+  }
 }
 
 </style>
@@ -3858,7 +3901,7 @@ html, body {
         <div class="settings-group">
           <div class="settings-group-title" id="lblSetAbout">关于与 1.0 数据校验</div>
           <div class="about-box">
-            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v17.0.0</span></div>
+            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v19.0.0</span></div>
             <div class="muted-small" id="lblAboutDesc">基于流放之路2 1.0.0c（瓦爾克拉斯征服者 / Conquerors of Wraeclast）正式版最新角色天赋数据构建：主树 4,476 节点、连通珠宝孔 60 个（S01–S60）、基石天赋 38 个、已按 1.0.0c 补丁移除宏偉巨劍（#58815⇄#37084）跳点漏洞连线、完整支持全图合法跳点机制（虛實交織 805 中圈、道路探求者 / 人格分裂跨职业第二起点、從無到有、受控的蛻變 8 环）、条件与隐藏天赋全量收录、可涂油核心天赋 960 个、已开放升华岛 27 座；范围珠宝半径已按 1.0 补丁全局 -30% 与 PoB2 世界坐标 ×1.2 精确校准。</div>
             <div class="about-actions">
               <button type="button" id="btnSettingsOpenDir" class="ctrl-btn small">打开本地数据目录</button>
@@ -4445,14 +4488,20 @@ html, body {
           }
         }
       }
+      const rootL = g2l[0];
+      const fullMask = numMasks - 1;
       const pq = createMinPQ();
       for (let u = 0; u < m; u++) {
-        if (dp[base + u] < INF) pq.push(u, dp[base + u]);
+        const du = dp[base + u];
+        if (du < INF && (mask !== fullMask || du < dp[base + rootL])) {
+          pq.push(u, du);
+        }
       }
       while (pq.size > 0) {
         const cur = pq.pop();
         const u = cur.id;
         if (cur.d !== dp[base + u]) continue;
+        if (mask === fullMask && cur.d >= dp[base + rootL]) break;
         const row = cAdj[u];
         for (let ei = 0; ei < row.length; ei++) {
           const e = row[ei];
@@ -4496,11 +4545,199 @@ html, body {
     return outTree;
   }
 
+  const MAX_AFFINITY_BONUS_PER_NODE = 2500;
+  const AFFINITY_STEM_MAP = {
+    ignites: "ignite", ignited: "ignite", igniting: "ignite",
+    burns: "burn", burning: "burn",
+    bleeds: "bleed", bleeding: "bleed",
+    poisons: "poison", poisoned: "poison", poisoning: "poison",
+    shocks: "shock", shocked: "shock", shocking: "shock",
+    chills: "chill", chilled: "chill", chilling: "chill",
+    freezes: "freeze", frozen: "freeze", freezing: "freeze",
+    electrocutes: "electrocute", electrocuted: "electrocute",
+    ailments: "ailment", grenades: "grenade", detonators: "detonator",
+    attacks: "attack", spells: "spell", projectiles: "projectile",
+    bolts: "bolt", crossbows: "crossbow", bows: "bow",
+    minions: "minion", totems: "totem", warcries: "warcry",
+    curses: "curse", flasks: "flask", charms: "charm",
+    hits: "hit", hitting: "hit", crits: "crit", charges: "charge",
+    allies: "ally", companions: "companion", traps: "trap", mines: "mine",
+    marks: "mark", banners: "banner", hazards: "hazard",
+    enemies: "enemy", skills: "skill",
+  };
+  const AFFINITY_GLUE_WORDS = new Set([
+    "you", "your", "with", "from", "for", "of", "to", "on", "in", "the", "a", "an", "and", "or", "by",
+    "as", "if", "have", "has", "had", "are", "is", "be", "been", "being", "that", "this", "they", "them",
+    "their", "it", "its", "at", "per", "up", "any", "all", "while", "when", "during", "recently", "past",
+    "second", "seconds", "can", "cannot", "not", "no", "than", "into", "against", "within", "based", "equal",
+    "equivalent", "also", "only", "each", "every", "different", "already", "inflict", "inflicted", "deal",
+    "deals", "dealing", "gain", "gains", "gained", "increased", "reduced", "more", "less", "additional",
+    "extra", "maximum", "minimum", "enemy", "skill", "hit", "damage", "chance", "effect", "effects",
+    "rate", "value",
+  ]);
+  const AFFINITY_BIGRAM_ONLY = new Set([
+    "magnitude", "duration", "speed", "recovery", "time", "threshold", "cost", "limit",
+  ]);
+
+  function extractNodeStatFeaturesJS(n) {
+    const enStats = n && n.stats && Array.isArray(n.stats.en) ? n.stats.en : null;
+    if (!enStats || enStats.length === 0) return { templates: [], phrases: [], tokens: [] };
+    const tplSet = new Set();
+    const phrSet = new Set();
+    const tokSet = new Set();
+    for (let si = 0; si < enStats.length; si++) {
+      const s = String(enStats[si] || "").toLowerCase().trim();
+      if (!s) continue;
+      const tpl = s.replace(/[+-]?\d+(?:\.\d+)?%?/g, "#").replace(/\s+/g, " ").trim();
+      if (tpl) tplSet.add(tpl);
+      const parts = s.split(/[^a-z]+/);
+      const filtered = [];
+      const lineWords = new Set();
+      for (let pi = 0; pi < parts.length; pi++) {
+        let w = parts[pi];
+        if (!w || w.length <= 1) continue;
+        if (AFFINITY_STEM_MAP[w]) w = AFFINITY_STEM_MAP[w];
+        lineWords.add(w);
+        if (AFFINITY_GLUE_WORDS.has(w)) continue;
+        filtered.push(w);
+        if (!AFFINITY_BIGRAM_ONLY.has(w)) tokSet.add(w);
+      }
+      for (let i = 0; i + 1 < filtered.length; i++) {
+        phrSet.add(filtered[i] + "_" + filtered[i + 1]);
+      }
+      if (lineWords.has("ignite") && lineWords.has("faster")) phrSet.add("__faster_ignite");
+      if (lineWords.has("bleed") && lineWords.has("faster")) phrSet.add("__faster_bleed");
+      if (lineWords.has("poison") && lineWords.has("faster")) phrSet.add("__faster_poison");
+      if (lineWords.has("ailment") && lineWords.has("faster")) phrSet.add("__faster_ailment");
+      if (lineWords.has("flammability")) phrSet.add("__flammability");
+      if (lineWords.has("damaging") && lineWords.has("ailment") && lineWords.has("magnitude")) phrSet.add("__damaging_ailment_mag");
+      if (lineWords.has("ignite") && lineWords.has("magnitude") && !lineWords.has("flammability")) phrSet.add("__ignite_mag");
+      if (lineWords.has("grenade") && lineWords.has("cooldown")) phrSet.add("__grenade_cd");
+      if (lineWords.has("grenade") && lineWords.has("area")) phrSet.add("__grenade_aoe");
+      if (lineWords.has("critical") && (lineWords.has("bonus") || lineWords.has("multiplier"))) phrSet.add("__crit_bonus");
+      if (lineWords.has("critical") && lineWords.has("chance")) phrSet.add("__crit_chance");
+    }
+    return {
+      templates: Array.from(tplSet),
+      phrases: Array.from(phrSet),
+      tokens: Array.from(tokSet),
+    };
+  }
+
+  const treeFeatCache = new WeakMap();
+
+  function getCachedTreeFeaturesJS(tree) {
+    let cache = treeFeatCache.get(tree);
+    if (cache) return cache;
+    cache = new Map();
+    const nodes = tree && tree.nodes;
+    if (nodes) {
+      for (const nid in nodes) {
+        const n = nodes[nid];
+        if (n && !n.refOnly && n.stats && Array.isArray(n.stats.en) && n.stats.en.length > 0) {
+          cache.set(nid, extractNodeStatFeaturesJS(n));
+        }
+      }
+    }
+    treeFeatCache.set(tree, cache);
+    return cache;
+  }
+
+  // Strictly sub-PointUnit (<2,500 vs 1,000,000) stat affinity costs: never adds an extra passive point,
+  // while preferring equal-point small passives whose stats align with the group's target notables.
+  function buildAffinityNodeCosts(tree, targets) {
+    if (!tree || !tree.nodes || !targets) return null;
+    const targetSet = targets instanceof Set ? targets : new Set(targets);
+    if (targetSet.size === 0) return null;
+    const featCache = getCachedTreeFeaturesJS(tree);
+    const tplCnt = new Map();
+    const phrCnt = new Map();
+    const tokCnt = new Map();
+    let hasAny = false;
+    for (const tid of targetSet) {
+      const f = featCache.get(tid);
+      if (!f) continue;
+      for (const t of f.templates) {
+        tplCnt.set(t, (tplCnt.get(t) || 0) + 1);
+        hasAny = true;
+      }
+      for (const p of f.phrases) {
+        phrCnt.set(p, (phrCnt.get(p) || 0) + 1);
+        hasAny = true;
+      }
+      for (const tok of f.tokens) {
+        tokCnt.set(tok, (tokCnt.get(tok) || 0) + 1);
+        hasAny = true;
+      }
+    }
+    if (!hasAny) return null;
+
+    const costs = new Map();
+    for (const [nid, f] of featCache) {
+      const n = tree.nodes[nid];
+      if (!n || n.kind !== "small" || n.attr || targetSet.has(nid)) continue;
+      let score = 0;
+      for (const t of f.templates) {
+        const c = tplCnt.get(t) || 0;
+        if (c > 0) score += c * 600;
+      }
+      for (const p of f.phrases) {
+        const c = phrCnt.get(p) || 0;
+        if (c > 0) score += c * 180;
+      }
+      for (const tok of f.tokens) {
+        const c = tokCnt.get(tok) || 0;
+        if (c > 0) score += c * 70;
+      }
+      if (score > MAX_AFFINITY_BONUS_PER_NODE) score = MAX_AFFINITY_BONUS_PER_NODE;
+      if (score > 0) costs.set(nid, 1000000 - score);
+    }
+    return costs.size > 0 ? costs : null;
+  }
+
+  function pruneDeadEndAttrLeaves(tree, adj, allocSet, protectedSet, rootSet) {
+    if (!tree || !tree.nodes || !allocSet || allocSet.size === 0) return;
+    const condGates = new Set();
+    const markGates = (s) => {
+      if (!s) return;
+      for (const id of s) {
+        const n = tree.nodes[id];
+        if (n && n.unlock && !n.unlock.asc && Array.isArray(n.unlock.nodes)) {
+          for (const g of n.unlock.nodes) condGates.add(String(g));
+        }
+      }
+    };
+    markGates(allocSet);
+    markGates(protectedSet);
+
+    let removed = true;
+    while (removed) {
+      removed = false;
+      const ids = Array.from(allocSet).sort();
+      for (let i = 0; i < ids.length; i++) {
+        const u = ids[i];
+        if ((rootSet && rootSet.has(u)) || (protectedSet && protectedSet.has(u)) || condGates.has(u)) continue;
+        const n = tree.nodes[u];
+        if (!n || n.kind !== "small" || !n.attr) continue;
+        let deg = 0;
+        for (const v of adj.get(u) || []) {
+          if ((rootSet && rootSet.has(v)) || allocSet.has(v) || (protectedSet && protectedSet.has(v))) deg++;
+        }
+        if (deg <= 1) {
+          allocSet.delete(u);
+          removed = true;
+        }
+      }
+    }
+  }
+
   global.Poe2BrowserSolver = {
     pruneRedundantCostAware,
     optimizeKeyPathExchange,
     optimizeKeyVertexRelocation,
     solveExactSmallInBrowser,
+    buildAffinityNodeCosts,
+    pruneDeadEndAttrLeaves,
   };
 })(window);
 
@@ -5069,7 +5306,8 @@ html, body {
     if (a.overflow !== b.overflow) return a.overflow < b.overflow;
     if (a.effectivePts !== b.effectivePts) return a.effectivePts < b.effectivePts;
     if (a.totalAlloc !== b.totalAlloc) return a.totalAlloc < b.totalAlloc;
-    if (a.sumSetPts !== b.sumSetPts) return a.sumSetPts < b.sumSetPts;
+    if (a.sumSetPts !== b.sumSetPts) return a.sumSetPts > b.sumSetPts;
+    if ((a.nonAttrSpill || 0) !== (b.nonAttrSpill || 0)) return (a.nonAttrSpill || 0) < (b.nonAttrSpill || 0);
     return a.geoTie < b.geoTie;
   }
 
@@ -5294,18 +5532,14 @@ html, body {
       for (const rawA of req.allocated || []) {
         const a = String(rawA);
         if (!rootSet.has(a) && allowNode(a)) {
+          // Never let stale global allocations override an explicit Weapon Set preferred mark!
+          if (lockedExclusive.has(a)) continue;
           keepMain.add(a);
-          const pk = lockedExclusive.get(a);
-          if (pk) {
-            setPref[pk].delete(a);
-            lockedExclusive.delete(a);
-            mainPref.add(a);
-          }
         }
       }
       for (const rawR of req.remoteAllocated || []) {
         const r = String(rawR);
-        if (!rootSet.has(r) && allowNode(r)) keepMain.add(r);
+        if (!rootSet.has(r) && allowNode(r) && !lockedExclusive.has(r)) keepMain.add(r);
       }
       const claimedKeep = new Map();
       let initMaxWS = 0;
@@ -5379,6 +5613,18 @@ html, body {
       return conn;
     };
 
+    const buildAff =
+      global.Poe2BrowserSolver && typeof global.Poe2BrowserSolver.buildAffinityNodeCosts === "function"
+        ? (tSet) => global.Poe2BrowserSolver.buildAffinityNodeCosts(tree, tSet)
+        : () => null;
+    const mainAffCosts = buildAff(mainPref);
+    const setAffCosts = {
+      "1": buildAff(setTargets["1"]),
+      "2": buildAff(setTargets["2"]),
+      "3": buildAff(setTargets["3"]),
+    };
+    const keepMainList = Array.from(keepMain).sort();
+
     const calcGeoTie = (allocArr, ws) => {
       const active = new Set([...rootSet, ...allocArr]);
       for (const k of ["1", "2", "3"]) {
@@ -5388,6 +5634,20 @@ html, body {
       for (const u of active) {
         for (const v of adj.get(u) || []) {
           if (u < v && active.has(v)) tie += edgeGeoTie(u, v);
+        }
+      }
+      if (mainAffCosts) {
+        for (const a of allocArr) {
+          const c = mainAffCosts.get(a);
+          if (c !== undefined) tie -= 1000000 - c;
+        }
+      }
+      for (const k of activeKeys) {
+        const aff = setAffCosts[k];
+        if (!aff) continue;
+        for (const id of ws[k] || []) {
+          const c = aff.get(id);
+          if (c !== undefined) tie -= 1000000 - c;
         }
       }
       return tie;
@@ -5404,12 +5664,19 @@ html, body {
         if (l > budget) overflow += l - budget;
       }
       const mainPts = trunk.allocated.length;
+      let nonAttrSpill = 0;
+      for (const a of trunk.allocated) {
+        if (mainPref.has(a) || keepMain.has(a)) continue;
+        const nd = tree.nodes[a];
+        if (nd && nd.kind === "small" && !nd.attr) nonAttrSpill++;
+      }
       return {
         score: {
           overflow,
           effectivePts: mainPts + maxSet,
           sumSetPts: sumSet,
           totalAlloc: mainPts + sumSet,
+          nonAttrSpill,
           geoTie: calcGeoTie(trunk.allocated, ws),
         },
         maxSet,
@@ -5435,7 +5702,7 @@ html, body {
         extraStartNodes: req.extraStartNodes,
         allowOracle: req.allowOracle,
         keepAllocated: req.keepAllocated,
-        allocated: req.allocated,
+        allocated: req.keepAllocated ? keepMainList : [],
         preferred: Array.from(terms).sort(),
         remoteAllocated: req.remoteAllocated,
         remoteEligible: req.remoteEligible,
@@ -5443,9 +5710,9 @@ html, body {
       };
       let tr;
       try {
-        tr = solveCore(tReq, forbid);
+        tr = solveCore(tReq, forbid, mainAffCosts);
       } catch (_) {
-        tr = solveCore(tReq, unwantedKeystones);
+        tr = solveCore(tReq, unwantedKeystones, mainAffCosts);
       }
       return { tr, connMain: connectedMainOf(tr.allocated) };
     };
@@ -5525,7 +5792,8 @@ html, body {
           allocated: connMainList,
           preferred: terms,
         },
-        forbid
+        forbid,
+        setAffCosts[k]
       );
       return (bRes.allocated || []).filter((a) => !connMain.has(a) && !rootSet.has(a)).sort();
     };
@@ -5577,7 +5845,7 @@ html, body {
         if (
           lb.overflow > cutoff.overflow ||
           (lb.overflow === cutoff.overflow && lb.effectivePts > cutoff.effectivePts) ||
-          (lb.overflow === cutoff.overflow && lb.effectivePts === cutoff.effectivePts && lb.totalAlloc >= cutoff.totalAlloc)
+          (lb.overflow === cutoff.overflow && lb.effectivePts === cutoff.effectivePts && lb.totalAlloc > cutoff.totalAlloc)
         ) {
           throw new Error("pruned");
         }
@@ -5930,12 +6198,21 @@ html, body {
               if (otherSetNodes.has(nb2)) near++;
             }
           }
-          cands.push({ id: v, dist: d, nearOther: near });
+          const nv = tree.nodes[v];
+          cands.push({ id: v, dist: d, nearOther: near, isAttr: !!(nv && nv.attr) });
         }
         if (cands.length === 0) break;
-        cands.sort((a, b) => a.dist - b.dist || b.nearOther - a.nearOther || a.id.localeCompare(b.id));
+        cands.sort((a, b) => {
+          if (a.dist !== b.dist) return a.dist - b.dist;
+          const ha = a.nearOther > 0 ? 1 : 0;
+          const hb = b.nearOther > 0 ? 1 : 0;
+          if (ha !== hb) return hb - ha;
+          if (a.isAttr !== b.isAttr) return a.isAttr ? -1 : 1;
+          if (a.nearOther !== b.nearOther) return b.nearOther - a.nearOther;
+          return a.id.localeCompare(b.id);
+        });
         let bestStep = null;
-        for (const c of cands.slice(0, 5)) {
+        for (const c of cands.slice(0, 8)) {
           try {
             const stem = extractStem(c.id, cur.connMain, pMain);
             const nxt = augmentTrunkStem(cur, stem, bestStep ? bestStep.score : null);
@@ -5950,9 +6227,15 @@ html, body {
       return cur;
     };
 
+    // Relieve BOTH seed0 and seed1 (and current best if distinct) independently so a relieved seed0
+    // detour never preempts relieving a better-corridor seed1!
     if (seed0 && seed0.score.overflow > 0) {
       const rel0 = relieveOverflow(seed0);
       if (scoreBetter(rel0.score, best.score)) best = rel0;
+    }
+    if (seed1 && seed1.score.overflow > 0) {
+      const rel1 = relieveOverflow(seed1);
+      if (scoreBetter(rel1.score, best.score)) best = rel1;
     }
     if (best.score.overflow > 0) {
       const relB = relieveOverflow(best);
@@ -6039,17 +6322,37 @@ html, body {
         return touched;
       };
 
+      const isCondGateInMain = (u) => {
+        for (const a of mainAllocSet) {
+          if (a === u) continue;
+          const nd = tree.nodes[a];
+          if (nd && nd.unlock && !nd.unlock.asc && Array.isArray(nd.unlock.nodes)) {
+            for (const g of nd.unlock.nodes) {
+              if (String(g) === u) return true;
+            }
+          }
+        }
+        return false;
+      };
+
       let changedDemote = false;
-      for (let guard = 0; guard < 96; guard++) {
+      for (let guard = 0; guard < 128; guard++) {
         let maxW = 0;
         for (const k of activeKeys) {
           if (wsSets[k].size > maxW) maxW = wsSets[k].size;
         }
         let stepped = false;
-        const mainList = Array.from(mainAllocSet).sort();
+        const mainList = Array.from(mainAllocSet).sort((a, b) => {
+          const na = tree.nodes[a];
+          const nb = tree.nodes[b];
+          const aa = !!(na && na.attr);
+          const ab = !!(nb && nb.attr);
+          if (aa !== ab) return aa ? 1 : -1;
+          return a.localeCompare(b);
+        });
         for (const u of mainList) {
           const nd = tree.nodes[u];
-          if (remSet.has(u) || rootSet.has(u) || mainPref.has(u) || (nd && isGlobalOnlyKind(nd.kind))) continue;
+          if (remSet.has(u) || rootSet.has(u) || mainPref.has(u) || (nd && isGlobalOnlyKind(nd.kind)) || isCondGateInMain(u)) continue;
           if (mainDegree(u) !== 1) continue;
           const touched = touchingWeaponSets(u);
           if (touched.length === 0) {
@@ -6094,7 +6397,7 @@ html, body {
             const usedTip = new Set();
             for (const u of mainList) {
               const nd = tree.nodes[u];
-              if (remSet.has(u) || rootSet.has(u) || mainPref.has(u) || (nd && isGlobalOnlyKind(nd.kind)) || usedTip.has(u)) continue;
+              if (remSet.has(u) || rootSet.has(u) || mainPref.has(u) || (nd && isGlobalOnlyKind(nd.kind)) || isCondGateInMain(u) || usedTip.has(u)) continue;
               if (mainDegree(u) !== 1) continue;
               const touched = touchingWeaponSets(u);
               if (touched.length === 1) {
@@ -6116,6 +6419,67 @@ html, body {
             }
           }
         }
+
+        // Zero-cost exclusive side-branch reclamation (non-attribute cluster nodes reclaimed first)
+        for (const u of mainList) {
+          const nd = tree.nodes[u];
+          if (remSet.has(u) || rootSet.has(u) || mainPref.has(u) || (nd && isGlobalOnlyKind(nd.kind)) || isCondGateInMain(u)) continue;
+          if (mainDegree(u) !== 1) continue;
+          const touched = touchingWeaponSets(u);
+          if (touched.length === 1) {
+            const k = touched[0];
+            if (wsSets[k].size + 1 <= budget) {
+              mainAllocSet.delete(u);
+              wsSets[k].add(u);
+              stepped = true;
+              changedDemote = true;
+              break;
+            }
+          }
+        }
+        if (stepped) continue;
+
+        // Cluster-for-Attribute Spill Swap when W_k is at budget cap
+        for (const u of mainList) {
+          const nu = tree.nodes[u];
+          if (!nu || nu.kind !== "small" || nu.attr || remSet.has(u) || rootSet.has(u) || mainPref.has(u) || isGlobalOnlyKind(nu.kind) || isCondGateInMain(u)) continue;
+          if (mainDegree(u) !== 1) continue;
+          const touched = touchingWeaponSets(u);
+          if (touched.length !== 1) continue;
+          const k = touched[0];
+          if (wsSets[k].size < budget) continue;
+          const wsCandList = Array.from(wsSets[k]).sort();
+          let swapped = false;
+          for (const v of wsCandList) {
+            if (lockedExclusive.has(v)) continue;
+            const nv = tree.nodes[v];
+            if (!nv || nv.kind !== "small" || !nv.attr) continue;
+            let adjToMain = false;
+            for (const nb of adj.get(v) || []) {
+              if (nb !== u && (rootSet.has(nb) || (mainAllocSet.has(nb) && !remSet.has(nb)))) {
+                adjToMain = true;
+                break;
+              }
+            }
+            if (!adjToMain) continue;
+            mainAllocSet.delete(u);
+            mainAllocSet.add(v);
+            if (isCondSatisfiedJS(v, mainAllocSet)) {
+              wsSets[k].delete(v);
+              wsSets[k].add(u);
+              swapped = true;
+              changedDemote = true;
+              break;
+            }
+            mainAllocSet.delete(v);
+            mainAllocSet.add(u);
+          }
+          if (swapped) {
+            stepped = true;
+            break;
+          }
+        }
+        if (stepped) continue;
         break;
       }
 
@@ -6132,6 +6496,29 @@ html, body {
           trunk: trCopy,
           connMain: connectedMainOf(newAlloc),
           ws: newWS,
+          score,
+          maxSetPts: maxSet,
+        };
+      }
+    }
+
+    if (req.keepAllocated && best.score.overflow === 0 && global.Poe2BrowserSolver && typeof global.Poe2BrowserSolver.pruneDeadEndAttrLeaves === "function") {
+      const mainAllocSet = new Set(best.trunk.allocated);
+      const postProt = new Set(mainPref);
+      for (const r of best.trunk.remoteAllocated || []) postProt.add(r);
+      for (const k of activeKeys) {
+        for (const id of best.ws[k] || []) postProt.add(id);
+      }
+      const beforeLen = mainAllocSet.size;
+      global.Poe2BrowserSolver.pruneDeadEndAttrLeaves(tree, adj, mainAllocSet, postProt, rootSet);
+      if (mainAllocSet.size < beforeLen) {
+        const newAlloc = Array.from(mainAllocSet).sort();
+        const trCopy = Object.assign({}, best.trunk, { allocated: newAlloc, totalPoints: newAlloc.length });
+        const { score, maxSet } = scoreCandidate(trCopy, best.ws);
+        best = {
+          trunk: trCopy,
+          connMain: connectedMainOf(newAlloc),
+          ws: best.ws,
           score,
           maxSetPts: maxSet,
         };
@@ -8879,6 +9266,10 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       const allAlloc = new Set();
       for (const x of connTree) if (!rootSet.has(x)) allAlloc.add(x);
       for (const r of mustRemoteOrConnect) if (!rootSet.has(r)) allAlloc.add(r);
+      if (req.keepAllocated && window.Poe2BrowserSolver && typeof window.Poe2BrowserSolver.pruneDeadEndAttrLeaves === "function") {
+        const postProt = new Set([...prefSet, ...mustRemoteOrConnect]);
+        window.Poe2BrowserSolver.pruneDeadEndAttrLeaves(state.tree, state.adj, allAlloc, postProt, rootSet);
+      }
       const connVis = new Set(rootSet);
       const fq = Array.from(rootSet);
       for (let h = 0; h < fq.length; h++) {
@@ -8913,6 +9304,10 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
 
     const terms = Array.from(extraTerms);
     if (terms.length === 0) return finalize(baseRoot, true);
+
+    if (!customCosts && prefSet.size > 0 && window.Poe2BrowserSolver && typeof window.Poe2BrowserSolver.buildAffinityNodeCosts === "function") {
+      customCosts = window.Poe2BrowserSolver.buildAffinityNodeCosts(state.tree, prefSet);
+    }
 
     const nodeCost = (nid) => (customCosts && customCosts.has(nid) ? customCosts.get(nid) : 1000000);
     const solverOpts = {
@@ -9658,7 +10053,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         classById: state.classById,
         startNodeSet: state.startNodeSet,
         edgeGeoTie: edgeGeoTieJS,
-        solveCore: (subReq, fb) => solveCoreInBrowser(subReq, null, fb || null),
+        solveCore: (subReq, fb, customCosts) => solveCoreInBrowser(subReq, customCosts || null, fb || null),
         solveMaxJewels: (subReq) => solveMaxJewelsInBrowser(subReq),
       });
     }
@@ -10514,47 +10909,130 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     return 52;
   }
 
+  const SPATIAL_CELL = 320;
+
+  function buildSpatialIndexAndRenderCaches(treeData) {
+    const grid = new Map();
+    const insertNode = (nid, n, isAsc) => {
+      if (!n) return;
+      const cx = Math.floor(n.x / SPATIAL_CELL);
+      const cy = Math.floor(n.y / SPATIAL_CELL);
+      const key = `${cx},${cy}`;
+      let bucket = grid.get(key);
+      if (!bucket) {
+        bucket = [];
+        grid.set(key, bucket);
+      }
+      bucket.push({ id: nid, node: n, isAsc });
+    };
+    for (const nid in treeData.nodes) insertNode(nid, treeData.nodes[nid], false);
+    if (treeData.ascNodes) {
+      for (const nid in treeData.ascNodes) insertNode(nid, treeData.ascNodes[nid], true);
+    }
+    state.spatialGrid = grid;
+
+    // Pre-partition main segments by flag (0=std, 1=oracle, 2=condHidden) and precompute arc geometry once!
+    const stdSegs = [];
+    const oracleSegs = [];
+    const condHiddenSegs = [];
+    const arcCache = new WeakMap();
+    const precomputeSeg = (seg, dict) => {
+      if (!seg[2] || seg[2] === 0) return;
+      const a = dict[seg[0]];
+      const b = dict[seg[1]];
+      if (!a || !b) return;
+      const ox = seg[3];
+      const oy = seg[4];
+      const r = Math.hypot(a.x - ox, a.y - oy);
+      const ang1 = Math.atan2(a.y - oy, a.x - ox);
+      const ang2 = Math.atan2(b.y - oy, b.x - ox);
+      let diff = ((ang2 - ang1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      if (Math.abs(Math.abs(diff) - Math.PI) < 0.03) {
+        diff = seg[2] > 0 ? Math.PI : -Math.PI;
+      }
+      arcCache.set(seg, { ox, oy, r, ang1, endAng: ang1 + diff, ccw: diff < 0 });
+    };
+    for (let i = 0; i < treeData.segments.length; i++) {
+      const seg = treeData.segments[i];
+      precomputeSeg(seg, treeData.nodes);
+      if (seg[5] === 1) oracleSegs.push(seg);
+      else if (seg[5] === 2) condHiddenSegs.push(seg);
+      else stdSegs.push(seg);
+    }
+    for (const seg of treeData.ascSegments || []) {
+      precomputeSeg(seg, treeData.ascNodes || {});
+    }
+    state.stdSegs = stdSegs;
+    state.oracleSegs = oracleSegs;
+    state.condHiddenSegs = condHiddenSegs;
+    state.segArcCache = arcCache;
+  }
+
   function hitTestNode(wx, wy) {
     if (!state.tree) return null;
     const pad = Math.max(0, 6 / state.camera.zoom - 12);
+    const maxR = 112 + pad;
     let bestId = null;
     let bestD2 = Infinity;
 
-    const checkDict = (dict, isAscDict) => {
-      for (const nid in dict) {
-        const n = dict[nid];
-        if (isAscDict) {
-          if (!isAscNodeVisibleOnCanvas(nid)) continue;
-        } else {
-          if (n.kind === "start") {
-            if (nid !== currentStartNode()) continue;
-          } else if (!isMainNodeVisibleOnCanvas(nid)) {
-            continue;
-          }
+    const testEntry = (nid, n, isAscDict) => {
+      if (isAscDict) {
+        if (!isAscNodeVisibleOnCanvas(nid)) return;
+      } else {
+        if (n.kind === "start") {
+          if (nid !== currentStartNode()) return;
+        } else if (!isMainNodeVisibleOnCanvas(nid)) {
+          return;
         }
-        const r = nodeWorldRadius(n.kind) + pad;
-        const dx = wx - n.x;
-        const dy = wy - n.y;
-        if (Math.abs(dx) > r || Math.abs(dy) > r) continue;
-        const d2 = dx * dx + dy * dy;
-        if (d2 <= r * r && d2 < bestD2) {
-          bestD2 = d2;
-          bestId = nid;
-        }
+      }
+      const r = nodeWorldRadius(n.kind) + pad;
+      const dx = wx - n.x;
+      const dy = wy - n.y;
+      if (Math.abs(dx) > r || Math.abs(dy) > r) return;
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= r * r && d2 < bestD2) {
+        bestD2 = d2;
+        bestId = nid;
       }
     };
 
-    checkDict(state.tree.nodes, false);
-    if (state.tree.ascNodes) checkDict(state.tree.ascNodes, true);
+    if (state.spatialGrid) {
+      const minCx = Math.floor((wx - maxR) / SPATIAL_CELL);
+      const maxCx = Math.floor((wx + maxR) / SPATIAL_CELL);
+      const minCy = Math.floor((wy - maxR) / SPATIAL_CELL);
+      const maxCy = Math.floor((wy + maxR) / SPATIAL_CELL);
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        for (let cy = minCy; cy <= maxCy; cy++) {
+          const bucket = state.spatialGrid.get(`${cx},${cy}`);
+          if (!bucket) continue;
+          for (let i = 0; i < bucket.length; i++) {
+            const it = bucket[i];
+            testEntry(it.id, it.node, it.isAsc);
+          }
+        }
+      }
+      return bestId;
+    }
+
+    for (const nid in state.tree.nodes) testEntry(nid, state.tree.nodes[nid], false);
+    if (state.tree.ascNodes) {
+      for (const nid in state.tree.ascNodes) testEntry(nid, state.tree.ascNodes[nid], true);
+    }
     return bestId;
   }
 
-  // Exact (ox, oy) arc tracer (supports signed seg[2] for deterministic 180-degree semicircle spirals!)
+  // Exact (ox, oy) arc tracer using precomputed arc geometry (zero per-frame trig/sqrt overhead!)
   function traceSegment(c, seg, dict) {
     const a = dict[seg[0]];
     const b = dict[seg[1]];
     if (!a || !b) return;
     if (seg[2] && seg[2] !== 0) {
+      const cached = state.segArcCache && state.segArcCache.get(seg);
+      if (cached) {
+        c.moveTo(a.x, a.y);
+        c.arc(cached.ox, cached.oy, cached.r, cached.ang1, cached.endAng, cached.ccw);
+        return;
+      }
       const ox = seg[3];
       const oy = seg[4];
       const r = Math.hypot(a.x - ox, a.y - oy);
@@ -10770,12 +11248,16 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       return "";
     };
 
-    // 3a. Unallocated standard edges
+    // 3a. Unallocated standard edges (uses pre-partitioned stdSegs / oracleSegs / condHiddenSegs!)
+    const stdSegs = state.stdSegs || mainSegs;
+    const oracleSegs = state.oracleSegs || [];
+    const condSegs = state.condHiddenSegs || [];
+
     targetCtx.lineCap = "round";
     targetCtx.beginPath();
-    for (let i = 0; i < mainSegs.length; i++) {
-      const seg = mainSegs[i];
-      if (seg[5]) continue; // 1 = oracle, 2 = main-tree conditional hidden
+    for (let i = 0; i < stdSegs.length; i++) {
+      const seg = stdSegs[i];
+      if (seg[5]) continue;
       const a = mainNodesDict[seg[0]];
       const b = mainNodesDict[seg[1]];
       if (!a || !b) continue;
@@ -10798,11 +11280,10 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     targetCtx.stroke();
 
     // 3a-oracle. Oracle Unseen Path unallocated edges
-    if (showOracle) {
+    if (showOracle && oracleSegs.length > 0) {
       targetCtx.beginPath();
-      for (let i = 0; i < mainSegs.length; i++) {
-        const seg = mainSegs[i];
-        if (seg[5] !== 1) continue;
+      for (let i = 0; i < oracleSegs.length; i++) {
+        const seg = oracleSegs[i];
         const a = mainNodesDict[seg[0]];
         const b = mainNodesDict[seg[1]];
         if (!a || !b) continue;
@@ -10816,12 +11297,11 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     }
 
     // 3a-condHidden. Main-Tree & Ascendancy Conditional Hidden Cluster edges (unlocked = bright mystical violet-emerald; locked preview = dashed amethyst)
-    {
+    if (condSegs.length > 0 || ascSegs.length > 0) {
       // Pass 1: Unlocked conditional unallocated edges
       targetCtx.beginPath();
-      for (let i = 0; i < mainSegs.length; i++) {
-        const seg = mainSegs[i];
-        if (seg[5] !== 2) continue;
+      for (let i = 0; i < condSegs.length; i++) {
+        const seg = condSegs[i];
         if (!isMainCondSatisfiedAny(seg[0]) || !isMainCondSatisfiedAny(seg[1])) continue;
         if ((isConnAlloc(seg[0]) && isConnAlloc(seg[1])) || segWeaponSetOwner(seg[0], seg[1])) continue;
         const a = mainNodesDict[seg[0]];
@@ -10838,9 +11318,8 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       if (state.flags.previewLockedHidden || hiddenMode) {
         targetCtx.save();
         targetCtx.beginPath();
-        for (let i = 0; i < mainSegs.length; i++) {
-          const seg = mainSegs[i];
-          if (seg[5] !== 2) continue;
+        for (let i = 0; i < condSegs.length; i++) {
+          const seg = condSegs[i];
           if (isMainCondSatisfiedAny(seg[0]) && isMainCondSatisfiedAny(seg[1])) continue;
           const a = mainNodesDict[seg[0]];
           const b = mainNodesDict[seg[1]];
@@ -12177,29 +12656,68 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     const clsName = cls ? cls.name[dl] || cls.name.tw : "";
     const ascName = asc ? ` · ${asc[dl] || asc.tw}` : "";
     const fontScale = outW / 1920;
-    octx.fillStyle = "rgba(12, 16, 22, 0.88)";
-    octx.fillRect(28 * fontScale, 24 * fontScale, 620 * fontScale, 78 * fontScale);
-    octx.strokeStyle = "#756549";
-    octx.lineWidth = 2 * fontScale;
-    octx.strokeRect(28 * fontScale, 24 * fontScale, 620 * fontScale, 78 * fontScale);
-
-    octx.fillStyle = "#f4e3c1";
-    octx.font = `bold ${Math.round(24 * fontScale)}px "Segoe UI", "Microsoft YaHei UI", sans-serif`;
-    octx.fillText(`${state.currentPlan.name} · ${clsName}${ascName}`, 46 * fontScale, 56 * fontScale);
     const expWsSum = window.Poe2WeaponSets
       ? window.Poe2WeaponSets.getSummary(state.currentPlan)
-      : { totalEffectivePts: state.currentPlan.allocated.size, mainPts: state.currentPlan.allocated.size, maxSetPts: 0 };
-    const ptsCaption =
-      expWsSum.maxSetPts > 0
-        ? `${expWsSum.totalEffectivePts}/${state.tree.maxPoints} pts (Main ${expWsSum.mainPts} + WS ${expWsSum.maxSetPts})`
-        : `${state.currentPlan.allocated.size}/${state.tree.maxPoints} pts`;
+      : { totalEffectivePts: state.currentPlan.allocated.size, mainPts: state.currentPlan.allocated.size, maxSetPts: 0, s1: 0, s2: 0, s3: 0 };
+    const hasWSLegend = expWsSum.maxSetPts > 0;
+    const titleText = `${state.currentPlan.name} · ${clsName}${ascName}`;
+    const ptsCaption = hasWSLegend
+      ? `${expWsSum.totalEffectivePts}/${state.tree.maxPoints} pts (主樹 ${expWsSum.mainPts} + 武器組 ${expWsSum.maxSetPts})`
+      : `${state.currentPlan.allocated.size}/${state.tree.maxPoints} pts`;
+    const subText = `PoE2 1.0 · ${ptsCaption} · Jewels ${state.currentPlan.activeJewels.size} · iAhri制作,b站:iAhri進軍`;
+
+    const titleFont = `bold ${Math.round(24 * fontScale)}px "Segoe UI", "Microsoft YaHei UI", sans-serif`;
+    const subFont = `${Math.round(17 * fontScale)}px "Segoe UI", "Microsoft YaHei UI", sans-serif`;
+    const legFont = `600 ${Math.round(15 * fontScale)}px "Segoe UI", "Microsoft YaHei UI", sans-serif`;
+
+    octx.font = titleFont;
+    const w1 = octx.measureText(titleText).width;
+    octx.font = subFont;
+    const w2 = octx.measureText(subText).width;
+    const boxX = 28 * fontScale;
+    const boxY = 24 * fontScale;
+    const boxW = Math.min(outW - boxX * 2, Math.max(540 * fontScale, Math.max(w1, w2) + 44 * fontScale));
+    const boxH = (hasWSLegend ? 110 : 80) * fontScale;
+
+    octx.save();
+    octx.fillStyle = "rgba(12, 16, 22, 0.90)";
+    octx.strokeStyle = "#756549";
+    octx.lineWidth = 2 * fontScale;
+    octx.beginPath();
+    if (typeof octx.roundRect === "function") {
+      octx.roundRect(boxX, boxY, boxW, boxH, 10 * fontScale);
+    } else {
+      octx.rect(boxX, boxY, boxW, boxH);
+    }
+    octx.fill();
+    octx.stroke();
+
+    octx.fillStyle = "#f4e3c1";
+    octx.font = titleFont;
+    octx.fillText(titleText, boxX + 20 * fontScale, boxY + 34 * fontScale);
     octx.fillStyle = "#e9be5f";
-    octx.font = `${Math.round(17 * fontScale)}px "Segoe UI", "Microsoft YaHei UI", sans-serif`;
-    octx.fillText(
-      `PoE2 1.0 · ${ptsCaption} · Jewels ${state.currentPlan.activeJewels.size} · iAhri制作,b站:iAhri進軍`,
-      46 * fontScale,
-      84 * fontScale
-    );
+    octx.font = subFont;
+    octx.fillText(subText, boxX + 20 * fontScale, boxY + 62 * fontScale);
+
+    if (hasWSLegend && window.Poe2WeaponSets) {
+      const legendItems = [{ color: ALLOC_GOLD, label: `主樹 ${expWsSum.mainPts}` }];
+      if (expWsSum.s1 > 0) legendItems.push({ color: window.Poe2WeaponSets.SET_META["1"].color, label: `武器組 I ${expWsSum.s1}` });
+      if (expWsSum.s2 > 0) legendItems.push({ color: window.Poe2WeaponSets.SET_META["2"].color, label: `武器組 II ${expWsSum.s2}` });
+      if (expWsSum.s3 > 0) legendItems.push({ color: window.Poe2WeaponSets.SET_META["3"].color, label: `武器組 III ${expWsSum.s3}` });
+      octx.font = legFont;
+      let lx = boxX + 22 * fontScale;
+      const ly = boxY + 90 * fontScale;
+      for (const item of legendItems) {
+        octx.fillStyle = item.color;
+        octx.beginPath();
+        octx.arc(lx + 5 * fontScale, ly - 5 * fontScale, 5.5 * fontScale, 0, Math.PI * 2);
+        octx.fill();
+        octx.fillStyle = "#e2e8f0";
+        octx.fillText(item.label, lx + 16 * fontScale, ly);
+        lx += octx.measureText(item.label).width + 34 * fontScale;
+      }
+    }
+    octx.restore();
 
     const dataUrl = off.toDataURL("image/png");
     try {
@@ -12913,11 +13431,52 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         "2": ((state.currentPlan.weaponSets && state.currentPlan.weaponSets["2"]) || []).slice(),
         "3": caps.maxSets >= 3 ? ((state.currentPlan.weaponSets && state.currentPlan.weaponSets["3"]) || []).slice() : [],
       };
+      // Smart KeepAllocated: if the current tree has NO unstarred manual major nodes (notable/keystone/jewel)
+      // beyond preferred/weaponSetPreferred/requiredSockets, run a clean global replan so removing stars or
+      // tweaking weapon sets never leaves stale dead-end +5 Attribute stubs or outdated travel branches behind.
+      let effectiveKeepAllocated = isMaxJewels ? false : !!keepAllocated;
+      if (effectiveKeepAllocated) {
+        const allPrefSet = new Set([
+          ...prefArr,
+          ...wspClean["1"],
+          ...wspClean["2"],
+          ...wspClean["3"],
+          ...(remInputs.requiredSockets || []),
+          ...state.currentPlan.remoteOrigins,
+        ]);
+        let hasUnstarredMajor = false;
+        const checkMajor = (id) => {
+          if (allPrefSet.has(id)) return false;
+          const nd = state.tree.nodes[id];
+          return !!(nd && (nd.kind === "notable" || nd.kind === "keystone" || nd.kind === "jewel"));
+        };
+        for (const a of state.currentPlan.allocated) {
+          if (checkMajor(a)) {
+            hasUnstarredMajor = true;
+            break;
+          }
+        }
+        if (!hasUnstarredMajor) {
+          for (const k of ["1", "2", "3"]) {
+            for (const wid of wsClean[k]) {
+              if (checkMajor(wid)) {
+                hasUnstarredMajor = true;
+                break;
+              }
+            }
+            if (hasUnstarredMajor) break;
+          }
+        }
+        if (!hasUnstarredMajor) {
+          effectiveKeepAllocated = false;
+        }
+      }
+
       const hasWsTargets =
         wspClean["1"].length > 0 ||
         wspClean["2"].length > 0 ||
         wspClean["3"].length > 0 ||
-        (!!keepAllocated && !isMaxJewels && (wsClean["1"].length > 0 || wsClean["2"].length > 0 || wsClean["3"].length > 0));
+        (effectiveKeepAllocated && !isMaxJewels && (wsClean["1"].length > 0 || wsClean["2"].length > 0 || wsClean["3"].length > 0));
 
       let variation = 0;
       if (isMaxJewels) {
@@ -12938,7 +13497,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         classId: state.currentPlan.classId,
         extraStartNodes: getActiveExtraStartClasses().map((c) => c.startNode),
         allowOracle: isOracleActive(),
-        keepAllocated: isMaxJewels ? false : !!keepAllocated,
+        keepAllocated: effectiveKeepAllocated,
         allocated: Array.from(state.currentPlan.allocated).filter((x) => !state.currentPlan.remoteOrigins.has(x)),
         preferred: prefArr,
         weaponSets: hasWsTargets ? wsClean : undefined,
@@ -12984,7 +13543,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
             "2": Array.isArray(res.weaponSets["2"]) ? res.weaponSets["2"].slice() : [],
             "3": Array.isArray(res.weaponSets["3"]) ? res.weaponSets["3"].slice() : [],
           };
-        } else if (!keepAllocated && window.Poe2WeaponSets) {
+        } else if (!effectiveKeepAllocated && window.Poe2WeaponSets) {
           // Replanning strictly from preferred with zero weapon-set targets: clear stale non-preferred weapon-set allocations
           state.currentPlan.weaponSets = { "1": [], "2": [], "3": [] };
         }
@@ -13033,7 +13592,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         }
       } else {
         state.gainedJewelHighlightSet.clear();
-        if (!keepAllocated || res.addedPoints > 0 || changed) {
+        if (!effectiveKeepAllocated || res.addedPoints > 0 || changed) {
           pushUndo();
           state.currentPlan.allocated = new Set(resArr);
           state.currentPlan.remoteOrigins = new Set(res.remoteAllocated || []);
@@ -13048,7 +13607,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
             const wsDetail = `主树 ${res.totalPoints} 点 + 組I ${w1}/${caps.budget} · 組II ${w2}/${caps.budget}${caps.maxSets >= 3 ? ` · 組III ${w3}/${caps.budget}` : ""}`;
             showToast(`已联合规划主干与武器组最优路线：总生效 ${res.effectivePoints || res.totalPoints} 点（${wsDetail}）！Ctrl+Z 可撤销。`);
           } else {
-            showToast(keepAllocated ? d.genToastFmt(res.addedPoints, res.totalPoints) : d.replanToastFmt(res.totalPoints));
+            showToast(effectiveKeepAllocated ? d.genToastFmt(res.addedPoints, res.totalPoints) : d.replanToastFmt(res.totalPoints));
           }
         } else {
           showToast(d.allPrefCovered);
@@ -17125,6 +17684,9 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         return;
       }
       if (e.key === "Escape") {
+        if (state.solving) {
+          Backend.cancelSolve();
+        }
         closeAllPopovers();
         closeJewelPopover();
         closeModal();
@@ -17254,6 +17816,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       if (!state.ascSegsByBase.has(baseId)) state.ascSegsByBase.set(baseId, []);
       state.ascSegsByBase.get(baseId).push(seg);
     }
+    buildSpatialIndexAndRenderCaches(treeData);
 
     const boot = await Backend.bootstrap();
     if (boot.preferences) Object.assign(state.prefs, boot.preferences);

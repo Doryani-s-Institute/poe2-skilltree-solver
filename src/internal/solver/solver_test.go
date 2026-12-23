@@ -610,3 +610,66 @@ func TestKeyVertexRelocationAndCostAwarePrune(t *testing.T) {
 		t.Fatalf("expected 3-star hub relocation to swap {3,4,5,6} -> {7}, got %v", reloc)
 	}
 }
+
+func TestEdgeCasesDeterminismAndInvalidInputs(t *testing.T) {
+	jsonPath := filepath.Join("..", "..", "frontend", "assets", "tree_1_0.json")
+	raw, err := os.ReadFile(jsonPath)
+	if err != nil {
+		t.Fatalf("read tree_1_0.json: %v", err)
+	}
+	g, err := LoadGraph(raw)
+	if err != nil {
+		t.Fatalf("LoadGraph: %v", err)
+	}
+
+	// 1. Invalid class ID -> ErrInvalidClass
+	if _, err := g.Solve(context.Background(), SolveRequest{ClassID: 999, Preferred: []string{"2814"}}, nil); err == nil {
+		t.Fatalf("expected error for invalid classId 999")
+	}
+
+	// 2. Unreachable Oracle node with AllowOracle=false -> ErrUnreachableTarget
+	oracleNode := ""
+	refOnlyNode := ""
+	for _, nid := range g.NodeList {
+		n := g.Nodes[nid]
+		if n.Oracle && oracleNode == "" {
+			oracleNode = nid
+		}
+		if n.RefOnly && refOnlyNode == "" {
+			refOnlyNode = nid
+		}
+	}
+	if oracleNode != "" {
+		if _, err := g.Solve(context.Background(), SolveRequest{ClassID: 9, AllowOracle: false, Preferred: []string{oracleNode}}, nil); err == nil {
+			t.Fatalf("expected ErrUnreachableTarget for oracle node %s when AllowOracle=false", oracleNode)
+		}
+	}
+	if refOnlyNode != "" {
+		if _, err := g.Solve(context.Background(), SolveRequest{ClassID: 9, Preferred: []string{refOnlyNode}}, nil); err == nil {
+			t.Fatalf("expected ErrUnreachableTarget for refOnly node %s", refOnlyNode)
+		}
+	}
+
+	// 3. Duplicate preferred nodes + class start node in Preferred must be handled cleanly & deterministically
+	reqDup := SolveRequest{
+		ClassID:   9,
+		Preferred: []string{"50986", "2814", "2814", "62310", "54148", "62310"},
+	}
+	res1, err := g.Solve(context.Background(), reqDup, nil)
+	if err != nil {
+		t.Fatalf("Solve with duplicates: %v", err)
+	}
+	res2, err := g.Solve(context.Background(), reqDup, nil)
+	if err != nil {
+		t.Fatalf("Solve repeat: %v", err)
+	}
+	if len(res1.Allocated) != len(res2.Allocated) {
+		t.Fatalf("non-deterministic allocation length: %d vs %d", len(res1.Allocated), len(res2.Allocated))
+	}
+	for i := range res1.Allocated {
+		if res1.Allocated[i] != res2.Allocated[i] {
+			t.Fatalf("non-deterministic node at %d: %s vs %s", i, res1.Allocated[i], res2.Allocated[i])
+		}
+	}
+	verifyConnected(t, g, 9, false, res1.Allocated, []string{"2814", "62310", "54148"})
+}

@@ -367,7 +367,8 @@
     if (a.overflow !== b.overflow) return a.overflow < b.overflow;
     if (a.effectivePts !== b.effectivePts) return a.effectivePts < b.effectivePts;
     if (a.totalAlloc !== b.totalAlloc) return a.totalAlloc < b.totalAlloc;
-    if (a.sumSetPts !== b.sumSetPts) return a.sumSetPts < b.sumSetPts;
+    if (a.sumSetPts !== b.sumSetPts) return a.sumSetPts > b.sumSetPts;
+    if ((a.nonAttrSpill || 0) !== (b.nonAttrSpill || 0)) return (a.nonAttrSpill || 0) < (b.nonAttrSpill || 0);
     return a.geoTie < b.geoTie;
   }
 
@@ -592,18 +593,14 @@
       for (const rawA of req.allocated || []) {
         const a = String(rawA);
         if (!rootSet.has(a) && allowNode(a)) {
+          // Never let stale global allocations override an explicit Weapon Set preferred mark!
+          if (lockedExclusive.has(a)) continue;
           keepMain.add(a);
-          const pk = lockedExclusive.get(a);
-          if (pk) {
-            setPref[pk].delete(a);
-            lockedExclusive.delete(a);
-            mainPref.add(a);
-          }
         }
       }
       for (const rawR of req.remoteAllocated || []) {
         const r = String(rawR);
-        if (!rootSet.has(r) && allowNode(r)) keepMain.add(r);
+        if (!rootSet.has(r) && allowNode(r) && !lockedExclusive.has(r)) keepMain.add(r);
       }
       const claimedKeep = new Map();
       let initMaxWS = 0;
@@ -677,6 +674,18 @@
       return conn;
     };
 
+    const buildAff =
+      global.Poe2BrowserSolver && typeof global.Poe2BrowserSolver.buildAffinityNodeCosts === "function"
+        ? (tSet) => global.Poe2BrowserSolver.buildAffinityNodeCosts(tree, tSet)
+        : () => null;
+    const mainAffCosts = buildAff(mainPref);
+    const setAffCosts = {
+      "1": buildAff(setTargets["1"]),
+      "2": buildAff(setTargets["2"]),
+      "3": buildAff(setTargets["3"]),
+    };
+    const keepMainList = Array.from(keepMain).sort();
+
     const calcGeoTie = (allocArr, ws) => {
       const active = new Set([...rootSet, ...allocArr]);
       for (const k of ["1", "2", "3"]) {
@@ -686,6 +695,20 @@
       for (const u of active) {
         for (const v of adj.get(u) || []) {
           if (u < v && active.has(v)) tie += edgeGeoTie(u, v);
+        }
+      }
+      if (mainAffCosts) {
+        for (const a of allocArr) {
+          const c = mainAffCosts.get(a);
+          if (c !== undefined) tie -= 1000000 - c;
+        }
+      }
+      for (const k of activeKeys) {
+        const aff = setAffCosts[k];
+        if (!aff) continue;
+        for (const id of ws[k] || []) {
+          const c = aff.get(id);
+          if (c !== undefined) tie -= 1000000 - c;
         }
       }
       return tie;
@@ -702,12 +725,19 @@
         if (l > budget) overflow += l - budget;
       }
       const mainPts = trunk.allocated.length;
+      let nonAttrSpill = 0;
+      for (const a of trunk.allocated) {
+        if (mainPref.has(a) || keepMain.has(a)) continue;
+        const nd = tree.nodes[a];
+        if (nd && nd.kind === "small" && !nd.attr) nonAttrSpill++;
+      }
       return {
         score: {
           overflow,
           effectivePts: mainPts + maxSet,
           sumSetPts: sumSet,
           totalAlloc: mainPts + sumSet,
+          nonAttrSpill,
           geoTie: calcGeoTie(trunk.allocated, ws),
         },
         maxSet,
@@ -733,7 +763,7 @@
         extraStartNodes: req.extraStartNodes,
         allowOracle: req.allowOracle,
         keepAllocated: req.keepAllocated,
-        allocated: req.allocated,
+        allocated: req.keepAllocated ? keepMainList : [],
         preferred: Array.from(terms).sort(),
         remoteAllocated: req.remoteAllocated,
         remoteEligible: req.remoteEligible,
@@ -741,9 +771,9 @@
       };
       let tr;
       try {
-        tr = solveCore(tReq, forbid);
+        tr = solveCore(tReq, forbid, mainAffCosts);
       } catch (_) {
-        tr = solveCore(tReq, unwantedKeystones);
+        tr = solveCore(tReq, unwantedKeystones, mainAffCosts);
       }
       return { tr, connMain: connectedMainOf(tr.allocated) };
     };
@@ -823,7 +853,8 @@
           allocated: connMainList,
           preferred: terms,
         },
-        forbid
+        forbid,
+        setAffCosts[k]
       );
       return (bRes.allocated || []).filter((a) => !connMain.has(a) && !rootSet.has(a)).sort();
     };
@@ -875,7 +906,7 @@
         if (
           lb.overflow > cutoff.overflow ||
           (lb.overflow === cutoff.overflow && lb.effectivePts > cutoff.effectivePts) ||
-          (lb.overflow === cutoff.overflow && lb.effectivePts === cutoff.effectivePts && lb.totalAlloc >= cutoff.totalAlloc)
+          (lb.overflow === cutoff.overflow && lb.effectivePts === cutoff.effectivePts && lb.totalAlloc > cutoff.totalAlloc)
         ) {
           throw new Error("pruned");
         }
@@ -1228,12 +1259,21 @@
               if (otherSetNodes.has(nb2)) near++;
             }
           }
-          cands.push({ id: v, dist: d, nearOther: near });
+          const nv = tree.nodes[v];
+          cands.push({ id: v, dist: d, nearOther: near, isAttr: !!(nv && nv.attr) });
         }
         if (cands.length === 0) break;
-        cands.sort((a, b) => a.dist - b.dist || b.nearOther - a.nearOther || a.id.localeCompare(b.id));
+        cands.sort((a, b) => {
+          if (a.dist !== b.dist) return a.dist - b.dist;
+          const ha = a.nearOther > 0 ? 1 : 0;
+          const hb = b.nearOther > 0 ? 1 : 0;
+          if (ha !== hb) return hb - ha;
+          if (a.isAttr !== b.isAttr) return a.isAttr ? -1 : 1;
+          if (a.nearOther !== b.nearOther) return b.nearOther - a.nearOther;
+          return a.id.localeCompare(b.id);
+        });
         let bestStep = null;
-        for (const c of cands.slice(0, 5)) {
+        for (const c of cands.slice(0, 8)) {
           try {
             const stem = extractStem(c.id, cur.connMain, pMain);
             const nxt = augmentTrunkStem(cur, stem, bestStep ? bestStep.score : null);
@@ -1248,9 +1288,15 @@
       return cur;
     };
 
+    // Relieve BOTH seed0 and seed1 (and current best if distinct) independently so a relieved seed0
+    // detour never preempts relieving a better-corridor seed1!
     if (seed0 && seed0.score.overflow > 0) {
       const rel0 = relieveOverflow(seed0);
       if (scoreBetter(rel0.score, best.score)) best = rel0;
+    }
+    if (seed1 && seed1.score.overflow > 0) {
+      const rel1 = relieveOverflow(seed1);
+      if (scoreBetter(rel1.score, best.score)) best = rel1;
     }
     if (best.score.overflow > 0) {
       const relB = relieveOverflow(best);
@@ -1337,17 +1383,37 @@
         return touched;
       };
 
+      const isCondGateInMain = (u) => {
+        for (const a of mainAllocSet) {
+          if (a === u) continue;
+          const nd = tree.nodes[a];
+          if (nd && nd.unlock && !nd.unlock.asc && Array.isArray(nd.unlock.nodes)) {
+            for (const g of nd.unlock.nodes) {
+              if (String(g) === u) return true;
+            }
+          }
+        }
+        return false;
+      };
+
       let changedDemote = false;
-      for (let guard = 0; guard < 96; guard++) {
+      for (let guard = 0; guard < 128; guard++) {
         let maxW = 0;
         for (const k of activeKeys) {
           if (wsSets[k].size > maxW) maxW = wsSets[k].size;
         }
         let stepped = false;
-        const mainList = Array.from(mainAllocSet).sort();
+        const mainList = Array.from(mainAllocSet).sort((a, b) => {
+          const na = tree.nodes[a];
+          const nb = tree.nodes[b];
+          const aa = !!(na && na.attr);
+          const ab = !!(nb && nb.attr);
+          if (aa !== ab) return aa ? 1 : -1;
+          return a.localeCompare(b);
+        });
         for (const u of mainList) {
           const nd = tree.nodes[u];
-          if (remSet.has(u) || rootSet.has(u) || mainPref.has(u) || (nd && isGlobalOnlyKind(nd.kind))) continue;
+          if (remSet.has(u) || rootSet.has(u) || mainPref.has(u) || (nd && isGlobalOnlyKind(nd.kind)) || isCondGateInMain(u)) continue;
           if (mainDegree(u) !== 1) continue;
           const touched = touchingWeaponSets(u);
           if (touched.length === 0) {
@@ -1392,7 +1458,7 @@
             const usedTip = new Set();
             for (const u of mainList) {
               const nd = tree.nodes[u];
-              if (remSet.has(u) || rootSet.has(u) || mainPref.has(u) || (nd && isGlobalOnlyKind(nd.kind)) || usedTip.has(u)) continue;
+              if (remSet.has(u) || rootSet.has(u) || mainPref.has(u) || (nd && isGlobalOnlyKind(nd.kind)) || isCondGateInMain(u) || usedTip.has(u)) continue;
               if (mainDegree(u) !== 1) continue;
               const touched = touchingWeaponSets(u);
               if (touched.length === 1) {
@@ -1414,6 +1480,67 @@
             }
           }
         }
+
+        // Zero-cost exclusive side-branch reclamation (non-attribute cluster nodes reclaimed first)
+        for (const u of mainList) {
+          const nd = tree.nodes[u];
+          if (remSet.has(u) || rootSet.has(u) || mainPref.has(u) || (nd && isGlobalOnlyKind(nd.kind)) || isCondGateInMain(u)) continue;
+          if (mainDegree(u) !== 1) continue;
+          const touched = touchingWeaponSets(u);
+          if (touched.length === 1) {
+            const k = touched[0];
+            if (wsSets[k].size + 1 <= budget) {
+              mainAllocSet.delete(u);
+              wsSets[k].add(u);
+              stepped = true;
+              changedDemote = true;
+              break;
+            }
+          }
+        }
+        if (stepped) continue;
+
+        // Cluster-for-Attribute Spill Swap when W_k is at budget cap
+        for (const u of mainList) {
+          const nu = tree.nodes[u];
+          if (!nu || nu.kind !== "small" || nu.attr || remSet.has(u) || rootSet.has(u) || mainPref.has(u) || isGlobalOnlyKind(nu.kind) || isCondGateInMain(u)) continue;
+          if (mainDegree(u) !== 1) continue;
+          const touched = touchingWeaponSets(u);
+          if (touched.length !== 1) continue;
+          const k = touched[0];
+          if (wsSets[k].size < budget) continue;
+          const wsCandList = Array.from(wsSets[k]).sort();
+          let swapped = false;
+          for (const v of wsCandList) {
+            if (lockedExclusive.has(v)) continue;
+            const nv = tree.nodes[v];
+            if (!nv || nv.kind !== "small" || !nv.attr) continue;
+            let adjToMain = false;
+            for (const nb of adj.get(v) || []) {
+              if (nb !== u && (rootSet.has(nb) || (mainAllocSet.has(nb) && !remSet.has(nb)))) {
+                adjToMain = true;
+                break;
+              }
+            }
+            if (!adjToMain) continue;
+            mainAllocSet.delete(u);
+            mainAllocSet.add(v);
+            if (isCondSatisfiedJS(v, mainAllocSet)) {
+              wsSets[k].delete(v);
+              wsSets[k].add(u);
+              swapped = true;
+              changedDemote = true;
+              break;
+            }
+            mainAllocSet.delete(v);
+            mainAllocSet.add(u);
+          }
+          if (swapped) {
+            stepped = true;
+            break;
+          }
+        }
+        if (stepped) continue;
         break;
       }
 
@@ -1430,6 +1557,29 @@
           trunk: trCopy,
           connMain: connectedMainOf(newAlloc),
           ws: newWS,
+          score,
+          maxSetPts: maxSet,
+        };
+      }
+    }
+
+    if (req.keepAllocated && best.score.overflow === 0 && global.Poe2BrowserSolver && typeof global.Poe2BrowserSolver.pruneDeadEndAttrLeaves === "function") {
+      const mainAllocSet = new Set(best.trunk.allocated);
+      const postProt = new Set(mainPref);
+      for (const r of best.trunk.remoteAllocated || []) postProt.add(r);
+      for (const k of activeKeys) {
+        for (const id of best.ws[k] || []) postProt.add(id);
+      }
+      const beforeLen = mainAllocSet.size;
+      global.Poe2BrowserSolver.pruneDeadEndAttrLeaves(tree, adj, mainAllocSet, postProt, rootSet);
+      if (mainAllocSet.size < beforeLen) {
+        const newAlloc = Array.from(mainAllocSet).sort();
+        const trCopy = Object.assign({}, best.trunk, { allocated: newAlloc, totalPoints: newAlloc.length });
+        const { score, maxSet } = scoreCandidate(trCopy, best.ws);
+        best = {
+          trunk: trCopy,
+          connMain: connectedMainOf(newAlloc),
+          ws: best.ws,
           score,
           maxSetPts: maxSet,
         };

@@ -336,3 +336,83 @@ func TestWeaponSetsNeverTraverseLockedConditionalBridge(t *testing.T) {
 	}
 	assertValidWeaponSetSolution(t, realG, 3, 30, nil, realWSPref, realRes)
 }
+
+func TestMercenaryExclusiveSideBranchesStatAffinityAndDeadEndAttrPruning(t *testing.T) {
+	jsonPath := filepath.Join("..", "..", "frontend", "assets", "tree_1_0.json")
+	treeRaw, err := os.ReadFile(jsonPath)
+	if err != nil {
+		t.Fatalf("read tree_1_0.json: %v", err)
+	}
+	g, err := LoadGraph(treeRaw)
+	if err != nil {
+		t.Fatalf("LoadGraph: %v", err)
+	}
+
+	mainTargets := []string{"2814"} // 工匠之焰
+	wsPref := map[string][]string{
+		"1": {"11037", "29514", "48429", "354", "21077", "55817", "20397", "38570", "8810"},
+		"2": {"64326", "55449", "62310", "54148", "14343", "12245"},
+	}
+
+	// 1. Fresh solve: verify exclusive side-branch assignment (Fix 2) + Faster Ignites affinity (Fix 3)
+	res, err := g.Solve(context.Background(), SolveRequest{
+		ClassID:            9,
+		KeepAllocated:      false,
+		Preferred:          mainTargets,
+		WeaponSetPreferred: wsPref,
+		WeaponSetBudget:    24,
+		MaxWeaponSets:      2,
+	}, nil)
+	if err != nil {
+		t.Fatalf("Solve fresh Mercenary build: %v", err)
+	}
+	assertValidWeaponSetSolution(t, g, 9, 24, mainTargets, wsPref, res)
+	if res.EffectivePoints != 47 {
+		t.Fatalf("expected optimal EffectivePoints=47, got %d (main=%d, ws1=%d, ws2=%d)",
+			res.EffectivePoints, len(res.Allocated), len(res.WeaponSets["1"]), len(res.WeaponSets["2"]))
+	}
+
+	ws1Set := make(map[string]bool, len(res.WeaponSets["1"]))
+	for _, id := range res.WeaponSets["1"] {
+		ws1Set[id] = true
+	}
+	for _, wantInWS1 := range []string{"14572", "52274", "3109", "17867", "36522"} {
+		if !ws1Set[wantInWS1] {
+			t.Fatalf("expected Set I exclusive side-branch node %s to be in WeaponSets[1], got main=%v ws1=%v",
+				wantInWS1, res.Allocated, res.WeaponSets["1"])
+		}
+	}
+
+	ws2Set := make(map[string]bool, len(res.WeaponSets["2"]))
+	for _, id := range res.WeaponSets["2"] {
+		ws2Set[id] = true
+	}
+	if !ws2Set["36325"] {
+		t.Fatalf("expected 更快點燃 (36325) in WeaponSets[2] via stat affinity, got ws2=%v", res.WeaponSets["2"])
+	}
+	if ws2Set["9796"] {
+		t.Fatalf("did not expect 易燃幅度 (9796) when 更快點燃 (36325) is equal-point higher affinity, got ws2=%v", res.WeaponSets["2"])
+	}
+
+	// 2. KeepAllocated=true with stale 2-node dead-end +5 Attribute stub (58109 -> 14340): MUST be pruned (Fix 1)!
+	staleAlloc := append(append([]string{}, res.Allocated...), "58109", "14340")
+	resKeep, err := g.Solve(context.Background(), SolveRequest{
+		ClassID:            9,
+		KeepAllocated:      true,
+		Allocated:          staleAlloc,
+		Preferred:          mainTargets,
+		WeaponSets:         res.WeaponSets,
+		WeaponSetPreferred: wsPref,
+		WeaponSetBudget:    24,
+		MaxWeaponSets:      2,
+	}, nil)
+	if err != nil {
+		t.Fatalf("Solve KeepAllocated with dead-end attr tail: %v", err)
+	}
+	assertValidWeaponSetSolution(t, g, 9, 24, mainTargets, wsPref, resKeep)
+	for _, a := range resKeep.Allocated {
+		if a == "58109" || a == "14340" {
+			t.Fatalf("dead-end +5 Attribute stub node %s was not pruned under KeepAllocated=true: %v", a, resKeep.Allocated)
+		}
+	}
+}

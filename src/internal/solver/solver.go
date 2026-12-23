@@ -1,12 +1,12 @@
 package solver
 
 import (
-	"container/heap"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"runtime"
 	"sort"
 	"sync"
 	"time"
@@ -50,18 +50,27 @@ type NodeInfo struct {
 	X          float64     `json:"x"`
 	Y          float64     `json:"y"`
 	Kind       string      `json:"kind"`
+	Attr       bool        `json:"attr"`
 	Oracle     bool        `json:"oracle"`
 	CondHidden bool        `json:"condHidden"`
 	Unlock     *UnlockInfo `json:"unlock,omitempty"`
 	RefOnly    bool        `json:"refOnly"`
+	Stats      *NodeStats  `json:"stats,omitempty"`
 }
 
 type Graph struct {
-	MaxPoints  int
-	ClassStart map[int]string
-	StartNodes map[string]bool
-	Nodes      map[string]*NodeInfo
-	Adj        map[string][]string
+	MaxPoints   int
+	ClassStart  map[int]string
+	StartNodes  map[string]bool
+	Nodes       map[string]*NodeInfo
+	Adj         map[string][]string
+	NodeList    []string       // dense sorted node IDs (0..N-1)
+	NodeIdx     map[string]int // node ID -> dense index
+	NodeArr     []*NodeInfo    // dense node info slice
+	AdjIdx      [][]int        // dense sorted neighbor indices
+	EdgeTie     [][]int64      // precomputed edgeGeoTie aligned with AdjIdx[u][i]
+	featOnce    sync.Once
+	cachedFeats []statFeatures
 }
 
 func LoadGraph(jsonBytes []byte) (*Graph, error) {
@@ -107,6 +116,37 @@ func LoadGraph(jsonBytes []byte) (*Graph, error) {
 	}
 	for k := range g.Adj {
 		sort.Strings(g.Adj[k])
+	}
+
+	// Build dense integer indices & precomputed Euclidean tie-breakers once at load time.
+	nNodes := len(tb.Nodes)
+	g.NodeList = make([]string, 0, nNodes)
+	for nid := range tb.Nodes {
+		g.NodeList = append(g.NodeList, nid)
+	}
+	sort.Strings(g.NodeList)
+	g.NodeIdx = make(map[string]int, nNodes)
+	g.NodeArr = make([]*NodeInfo, nNodes)
+	for i, nid := range g.NodeList {
+		g.NodeIdx[nid] = i
+		g.NodeArr[i] = tb.Nodes[nid]
+	}
+	g.AdjIdx = make([][]int, nNodes)
+	g.EdgeTie = make([][]int64, nNodes)
+	for i, nid := range g.NodeList {
+		nbs := g.Adj[nid]
+		if len(nbs) == 0 {
+			continue
+		}
+		idxRow := make([]int, len(nbs))
+		tieRow := make([]int64, len(nbs))
+		for j, nb := range nbs {
+			vi := g.NodeIdx[nb]
+			idxRow[j] = vi
+			tieRow[j] = g.edgeGeoTie(nid, nb)
+		}
+		g.AdjIdx[i] = idxRow
+		g.EdgeTie[i] = tieRow
 	}
 	return g, nil
 }
@@ -254,18 +294,59 @@ type strPQItem struct {
 	id   string
 	dist int64
 }
-type strMinPQ []strPQItem
+type strMinHeap []strPQItem
 
-func (p strMinPQ) Len() int            { return len(p) }
-func (p strMinPQ) Less(i, j int) bool  { return p[i].dist < p[j].dist }
-func (p strMinPQ) Swap(i, j int)       { p[i], p[j] = p[j], p[i] }
-func (p *strMinPQ) Push(x interface{}) { *p = append(*p, x.(strPQItem)) }
-func (p *strMinPQ) Pop() interface{} {
-	old := *p
-	n := len(old)
-	it := old[n-1]
-	*p = old[:n-1]
-	return it
+func (h *strMinHeap) init() {
+	a := *h
+	for i := len(a)/2 - 1; i >= 0; i-- {
+		h.down(i)
+	}
+}
+
+func (h *strMinHeap) push(id string, dist int64) {
+	*h = append(*h, strPQItem{id: id, dist: dist})
+	a := *h
+	i := len(a) - 1
+	for i > 0 {
+		p := (i - 1) >> 1
+		if a[p].dist <= a[i].dist {
+			break
+		}
+		a[p], a[i] = a[i], a[p]
+		i = p
+	}
+}
+
+func (h *strMinHeap) pop() strPQItem {
+	a := *h
+	top := a[0]
+	last := len(a) - 1
+	a[0] = a[last]
+	*h = a[:last]
+	if last > 0 {
+		h.down(0)
+	}
+	return top
+}
+
+func (h *strMinHeap) down(i int) {
+	a := *h
+	n := len(a)
+	for {
+		l := i*2 + 1
+		if l >= n {
+			break
+		}
+		sm := l
+		if r := l + 1; r < n && a[r].dist < a[l].dist {
+			sm = r
+		}
+		if a[i].dist <= a[sm].dist {
+			break
+		}
+		a[i], a[sm] = a[sm], a[i]
+		i = sm
+	}
 }
 
 // ShortestPath computes the minimum-point path from any connected allocated node (or startNode)
@@ -317,7 +398,7 @@ func (g *Graph) ShortestPath(classID int, allowOracle bool, allocated []string, 
 
 	dist := make(map[string]int64, len(base)+512)
 	prev := make(map[string]string, 512)
-	var pq strMinPQ
+	var pq strMinHeap
 	baseList := make([]string, 0, len(base))
 	for b := range base {
 		baseList = append(baseList, b)
@@ -327,11 +408,11 @@ func (g *Graph) ShortestPath(classID int, allowOracle bool, allocated []string, 
 		dist[b] = 0
 		pq = append(pq, strPQItem{id: b, dist: 0})
 	}
-	heap.Init(&pq)
+	pq.init()
 
 	found := false
 	for len(pq) > 0 {
-		cur := heap.Pop(&pq).(strPQItem)
+		cur := pq.pop()
 		u := cur.id
 		if cur.dist != dist[u] {
 			continue
@@ -348,7 +429,7 @@ func (g *Graph) ShortestPath(classID int, allowOracle bool, allocated []string, 
 			if old, ok := dist[v]; !ok || cand < old {
 				dist[v] = cand
 				prev[v] = u
-				heap.Push(&pq, strPQItem{id: v, dist: cand})
+				pq.push(v, cand)
 			}
 		}
 	}
@@ -501,99 +582,132 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 		}
 	}
 
-	// 2. Multi-source 7-hop BFS from all allowed Jewel Sockets (in PoE2 1.0, 0 sockets exist at r < 5347; all 60 sit in 3 outer/mid rings)
+	// 2. Dense integer precomputation & multi-source 7-hop BFS from all allowed Jewel Sockets
+	nNodes := len(g.NodeList)
+	canTravArr := make([]bool, nNodes)
+	for i, nid := range g.NodeList {
+		canTravArr[i] = canTraverseMaxJ(nid)
+	}
+
 	var allSockets []string
+	var allSocketIdx []int
 	jewelDist := make(map[string]int, len(g.Nodes))
-	bfsQ := make([]string, 0, len(g.Nodes))
-	for nid, n := range g.Nodes {
-		if n != nil && n.Kind == "jewel" && canTraverseMaxJ(nid) {
-			allSockets = append(allSockets, nid)
+	bfsQ := make([]int, 0, nNodes)
+	for i, n := range g.NodeArr {
+		if n != nil && n.Kind == "jewel" && canTravArr[i] {
+			allSockets = append(allSockets, g.NodeList[i])
+			allSocketIdx = append(allSocketIdx, i)
 		}
 	}
-	sort.Strings(allSockets)
 	jewelTieCosts := make(map[string]int64, len(allSockets))
-	for _, sid := range allSockets {
-		jewelDist[sid] = 0
-		bfsQ = append(bfsQ, sid)
-		jewelTieCosts[sid] = PointUnit - 4_000
+	jDistArr := make([]int, nNodes)
+	for i := range jDistArr {
+		jDistArr[i] = -1
+	}
+	for si, sIdx := range allSocketIdx {
+		jDistArr[sIdx] = 0
+		jewelDist[allSockets[si]] = 0
+		bfsQ = append(bfsQ, sIdx)
+		jewelTieCosts[allSockets[si]] = PointUnit - 4_000
 	}
 	for head := 0; head < len(bfsQ); head++ {
 		u := bfsQ[head]
-		du := jewelDist[u]
+		du := jDistArr[u]
 		if du >= 7 {
 			continue
 		}
-		for _, v := range g.Adj[u] {
-			if !canTraverseMaxJ(v) {
+		for _, v := range g.AdjIdx[u] {
+			if !canTravArr[v] || jDistArr[v] != -1 {
 				continue
 			}
-			if _, seen := jewelDist[v]; !seen {
-				jewelDist[v] = du + 1
-				bfsQ = append(bfsQ, v)
-			}
+			jDistArr[v] = du + 1
+			jewelDist[g.NodeList[v]] = du + 1
+			bfsQ = append(bfsQ, v)
 		}
 	}
 
-	// Precompute full BFS distances & 14-hop balls from each of the ~60 Jewel Sockets (<1ms total)
-	sockDist := make(map[string]map[string]int, len(allSockets))
-	sockPrev := make(map[string]map[string]string, len(allSockets))
-	sockNear := make(map[string][]string, len(allSockets))
-	for _, sid := range allSockets {
-		dMap := make(map[string]int, len(g.Nodes))
-		pMap := make(map[string]string, len(g.Nodes))
-		var near []string
-		dMap[sid] = 0
-		near = append(near, sid)
-		sq := []string{sid}
-		for h := 0; h < len(sq); h++ {
-			u := sq[h]
-			du := dMap[u]
-			for _, v := range g.Adj[u] {
-				if !canTraverseMaxJ(v) {
+	// Precompute dense integer BFS distances & 14-hop balls from each of the ~60 Jewel Sockets (<1ms, ~1MB total)
+	sockDist := make([][]int32, len(allSocketIdx))
+	sockPrev := make([][]int32, len(allSocketIdx))
+	sockNear := make([][]int, len(allSocketIdx))
+	sqBuf := make([]int, 0, nNodes)
+	for si, sIdx := range allSocketIdx {
+		dArr := make([]int32, nNodes)
+		pArr := make([]int32, nNodes)
+		for i := 0; i < nNodes; i++ {
+			dArr[i] = -1
+			pArr[i] = -1
+		}
+		var near []int
+		dArr[sIdx] = 0
+		near = append(near, sIdx)
+		sqBuf = sqBuf[:0]
+		sqBuf = append(sqBuf, sIdx)
+		for h := 0; h < len(sqBuf); h++ {
+			u := sqBuf[h]
+			du := dArr[u]
+			for _, v := range g.AdjIdx[u] {
+				if !canTravArr[v] || dArr[v] != -1 {
 					continue
 				}
-				if _, ok := dMap[v]; !ok {
-					dMap[v] = du + 1
-					pMap[v] = u // stepping from v toward sid
-					sq = append(sq, v)
-					if du+1 <= 14 {
-						near = append(near, v)
-					}
+				dArr[v] = du + 1
+				pArr[v] = int32(u) // stepping from v toward sIdx
+				sqBuf = append(sqBuf, v)
+				if du+1 <= 14 {
+					near = append(near, v)
 				}
 			}
 		}
-		sockDist[sid] = dMap
-		sockPrev[sid] = pMap
-		sockNear[sid] = near
+		sockDist[si] = dArr
+		sockPrev[si] = pArr
+		sockNear[si] = near
 	}
 
-	multiBFS := func(seeds map[string]bool, maxHop int) (map[string]int, map[string]string) {
-		dMap := make(map[string]int, len(seeds)+256)
-		pMap := make(map[string]string, 256)
-		q := make([]string, 0, len(seeds)+256)
+	type intBFSBuf struct {
+		vis   []int32
+		dist  []int32
+		prev  []int32
+		q     []int
+		stamp int32
+	}
+	newBFSBuf := func() *intBFSBuf {
+		return &intBFSBuf{
+			vis:  make([]int32, nNodes),
+			dist: make([]int32, nNodes),
+			prev: make([]int32, nNodes),
+			q:    make([]int, 0, 512),
+		}
+	}
+	runMultiBFS := func(buf *intBFSBuf, seeds map[string]bool, maxHop int) {
+		buf.stamp++
+		st := buf.stamp
+		buf.q = buf.q[:0]
 		for s := range seeds {
-			dMap[s] = 0
-			q = append(q, s)
+			if si, ok := g.NodeIdx[s]; ok {
+				buf.vis[si] = st
+				buf.dist[si] = 0
+				buf.prev[si] = -1
+				buf.q = append(buf.q, si)
+			}
 		}
-		sort.Strings(q)
-		for h := 0; h < len(q); h++ {
-			u := q[h]
-			du := dMap[u]
-			if maxHop > 0 && du >= maxHop {
+		sort.Ints(buf.q)
+		mh := int32(maxHop)
+		for h := 0; h < len(buf.q); h++ {
+			u := buf.q[h]
+			du := buf.dist[u]
+			if mh > 0 && du >= mh {
 				continue
 			}
-			for _, v := range g.Adj[u] {
-				if !canTraverseMaxJ(v) {
+			for _, v := range g.AdjIdx[u] {
+				if !canTravArr[v] || buf.vis[v] == st {
 					continue
 				}
-				if _, ok := dMap[v]; !ok {
-					dMap[v] = du + 1
-					pMap[v] = u
-					q = append(q, v)
-				}
+				buf.vis[v] = st
+				buf.dist[v] = du + 1
+				buf.prev[v] = int32(u)
+				buf.q = append(buf.q, v)
 			}
 		}
-		return dMap, pMap
 	}
 
 	report("solving", 25)
@@ -715,6 +829,10 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 		}
 		curTotalPts := len(initRes.Allocated)
 
+		bufT := newBFSBuf()
+		bufA := newBFSBuf()
+		bufB := newBFSBuf()
+
 		for iter := 0; iter < 36; iter++ {
 			if err := ctx.Err(); err != nil {
 				return nil, ErrCanceled
@@ -733,15 +851,20 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 			}
 			var candidates []candMove
 
-			dT, pT := multiBFS(connTree, harvestHop*2)
+			runMultiBFS(bufT, connTree, harvestHop*2)
+			stT := bufT.stamp
 
 			// (A) Direct single-socket branch off the macro-detoured connTree
-			for _, sid := range allSockets {
+			for si, sid := range allSockets {
 				if connTree[sid] {
 					continue
 				}
-				h, ok := dT[sid]
-				if !ok || h <= 0 || h > harvestHop || h > remBudget {
+				sIdx := allSocketIdx[si]
+				if bufT.vis[sIdx] != stT {
+					continue
+				}
+				h := int(bufT.dist[sIdx])
+				if h <= 0 || h > harvestHop || h > remBudget {
 					continue
 				}
 				nt := make(map[string]bool, len(connTree)+h)
@@ -749,9 +872,13 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 					nt[k] = true
 				}
 				effPts := 0
-				for cur := sid; cur != "" && !connTree[cur]; cur = pT[cur] {
-					nt[cur] = true
-					if !remSet[cur] {
+				for cur := int32(sIdx); cur >= 0; cur = bufT.prev[cur] {
+					cid := g.NodeList[cur]
+					if connTree[cid] {
+						break
+					}
+					nt[cid] = true
+					if !remSet[cid] {
 						effPts++
 					}
 				}
@@ -773,11 +900,16 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 				if connTree[s1] {
 					continue
 				}
-				ds1 := sockDist[s1]
-				ps1 := sockPrev[s1]
-				for _, w := range sockNear[s1] {
-					dtw, ok := dT[w]
-					if !ok || dtw+ds1[w] > maxExtra*2 {
+				s1Idx := int32(allSocketIdx[i])
+				ds1 := sockDist[i]
+				ps1 := sockPrev[i]
+				for _, w := range sockNear[i] {
+					if bufT.vis[w] != stT {
+						continue
+					}
+					dtw := int(bufT.dist[w])
+					ds1w := int(ds1[w])
+					if dtw+ds1w > maxExtra*2 {
 						continue
 					}
 					for j := i + 1; j < len(allSockets); j++ {
@@ -785,27 +917,32 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 						if connTree[s2] {
 							continue
 						}
-						ds2w, ok2 := sockDist[s2][w]
-						if !ok2 || dtw+ds1[w]+ds2w > maxExtra*2 {
+						ds2w := int(sockDist[j][w])
+						if ds2w < 0 || dtw+ds1w+ds2w > maxExtra*2 {
 							continue
 						}
-						nt := make(map[string]bool, len(connTree)+dtw+ds1[w]+ds2w)
+						s2Idx := int32(allSocketIdx[j])
+						nt := make(map[string]bool, len(connTree)+dtw+ds1w+ds2w)
 						for k := range connTree {
 							nt[k] = true
 						}
-						for cur := w; cur != "" && !connTree[cur]; cur = pT[cur] {
-							nt[cur] = true
+						for cur := int32(w); cur >= 0; cur = bufT.prev[cur] {
+							cid := g.NodeList[cur]
+							if connTree[cid] {
+								break
+							}
+							nt[cid] = true
 						}
-						for cur := w; cur != ""; cur = ps1[cur] {
-							nt[cur] = true
-							if cur == s1 {
+						for cur := int32(w); cur >= 0; cur = ps1[cur] {
+							nt[g.NodeList[cur]] = true
+							if cur == s1Idx {
 								break
 							}
 						}
-						ps2 := sockPrev[s2]
-						for cur := w; cur != ""; cur = ps2[cur] {
-							nt[cur] = true
-							if cur == s2 {
+						ps2 := sockPrev[j]
+						for cur := int32(w); cur >= 0; cur = ps2[cur] {
+							nt[g.NodeList[cur]] = true
+							if cur == s2Idx {
 								break
 							}
 						}
@@ -931,45 +1068,53 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 
 					savedL := len(internal)
 					hopCap := savedL + maxExtra + 3
-					dA, pA := multiBFS(compA, hopCap)
-					dB, pB := multiBFS(compB, hopCap)
+					runMultiBFS(bufA, compA, hopCap)
+					runMultiBFS(bufB, compB, hopCap)
+					stA, stB := bufA.stamp, bufB.stamp
 
-					for _, sid := range allSockets {
+					for si, sid := range allSockets {
 						if connTree[sid] {
 							continue
 						}
-						ds := sockDist[sid]
-						ps := sockPrev[sid]
+						sIdx := int32(allSocketIdx[si])
+						ds := sockDist[si]
+						ps := sockPrev[si]
 						bestVal := 999999
-						bestW := ""
-						for _, w := range sockNear[sid] {
-							da, okA := dA[w]
-							db, okB := dB[w]
-							if !okA || !okB {
+						bestW := -1
+						for _, w := range sockNear[si] {
+							if bufA.vis[w] != stA || bufB.vis[w] != stB {
 								continue
 							}
-							val := da + db + ds[w] - 1 - savedL
+							val := int(bufA.dist[w]) + int(bufB.dist[w]) + int(ds[w]) - 1 - savedL
 							if val < bestVal {
 								bestVal = val
 								bestW = w
 							}
 						}
-						if bestW == "" || bestVal > maxExtra+2 {
+						if bestW < 0 || bestVal > maxExtra+2 {
 							continue
 						}
 						nt := make(map[string]bool, len(remTree)+savedL+bestVal+2)
 						for k := range remTree {
 							nt[k] = true
 						}
-						for x := bestW; x != "" && !compA[x]; x = pA[x] {
-							nt[x] = true
+						for x := int32(bestW); x >= 0; x = bufA.prev[x] {
+							xid := g.NodeList[x]
+							if compA[xid] {
+								break
+							}
+							nt[xid] = true
 						}
-						for x := bestW; x != "" && !compB[x]; x = pB[x] {
-							nt[x] = true
+						for x := int32(bestW); x >= 0; x = bufB.prev[x] {
+							xid := g.NodeList[x]
+							if compB[xid] {
+								break
+							}
+							nt[xid] = true
 						}
-						for x := bestW; x != ""; x = ps[x] {
-							nt[x] = true
-							if x == sid {
+						for x := int32(bestW); x >= 0; x = ps[x] {
+							nt[g.NodeList[x]] = true
+							if x == sIdx {
 								break
 							}
 						}
@@ -1241,20 +1386,25 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 			}
 			curJwls := g.countJewelSockets(tightRes.Allocated)
 			remB := pointCap - tightRes.TotalPoints
-			dPost, _ := multiBFS(tSet, harvestHop)
+			runMultiBFS(bufT, tSet, harvestHop)
+			stPost := bufT.stamp
 
 			bestAdd := ""
 			bestH := 999
-			for _, sid := range allSockets {
+			for si, sid := range allSockets {
 				if tSet[sid] {
 					continue
 				}
-				if h, ok := dPost[sid]; ok && h >= 1 && h <= harvestHop && h <= remB {
-					newAddedJwls := (curJwls + 1) - len(baseJewelsSet)
-					newAddedPts := (tightRes.TotalPoints + h) - baseRes.TotalPoints
-					if (newAddedJwls <= 0 || newAddedPts <= newAddedJwls*maxExtra) && h < bestH {
-						bestH = h
-						bestAdd = sid
+				sIdx := allSocketIdx[si]
+				if bufT.vis[sIdx] == stPost {
+					h := int(bufT.dist[sIdx])
+					if h >= 1 && h <= harvestHop && h <= remB {
+						newAddedJwls := (curJwls + 1) - len(baseJewelsSet)
+						newAddedPts := (tightRes.TotalPoints + h) - baseRes.TotalPoints
+						if (newAddedJwls <= 0 || newAddedPts <= newAddedJwls*maxExtra) && h < bestH {
+							bestH = h
+							bestAdd = sid
+						}
 					}
 				}
 			}
@@ -1272,17 +1422,22 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 
 			if len(extraSockets) > 0 {
 				var cheapSocks []string
-				for _, sid := range allSockets {
+				dPostVal := make(map[string]int, 16)
+				for si, sid := range allSockets {
 					if !tSet[sid] {
-						if h, ok := dPost[sid]; ok && h >= 1 && h <= 3 {
-							cheapSocks = append(cheapSocks, sid)
+						sIdx := allSocketIdx[si]
+						if bufT.vis[sIdx] == stPost {
+							if h := int(bufT.dist[sIdx]); h >= 1 && h <= 3 {
+								cheapSocks = append(cheapSocks, sid)
+								dPostVal[sid] = h
+							}
 						}
 					}
 				}
 				if len(cheapSocks) > 0 {
 					sort.Slice(cheapSocks, func(i, j int) bool {
-						if dPost[cheapSocks[i]] != dPost[cheapSocks[j]] {
-							return dPost[cheapSocks[i]] < dPost[cheapSocks[j]]
+						if dPostVal[cheapSocks[i]] != dPostVal[cheapSocks[j]] {
+							return dPostVal[cheapSocks[i]] < dPostVal[cheapSocks[j]]
 						}
 						return cheapSocks[i] < cheapSocks[j]
 					})
@@ -1298,7 +1453,7 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 					}
 					if worstS != "" && bestSaved >= 3 {
 						swapped := false
-						if len(cheapSocks) >= 2 && dPost[cheapSocks[0]]+dPost[cheapSocks[1]] <= bestSaved+remB {
+						if len(cheapSocks) >= 2 && dPostVal[cheapSocks[0]]+dPostVal[cheapSocks[1]] <= bestSaved+remB {
 							s1, s2 := cheapSocks[0], cheapSocks[1]
 							delete(extraSockets, worstS)
 							extraSockets[s1] = true
@@ -1316,7 +1471,7 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 								extraSockets[worstS] = true
 							}
 						}
-						if !swapped && dPost[cheapSocks[0]] <= bestSaved-2 {
+						if !swapped && dPostVal[cheapSocks[0]] <= bestSaved-2 {
 							s1 := cheapSocks[0]
 							delete(extraSockets, worstS)
 							extraSockets[s1] = true
@@ -1735,6 +1890,10 @@ func (g *Graph) solveCoreWithForbid(
 		isTerm[idx] = true
 	}
 
+	if customNodeCosts == nil && len(prefSet) > 0 {
+		customNodeCosts = g.buildAffinityNodeCosts(prefSet)
+	}
+
 	nVerts := len(idxToID)
 	vertUnitCost := make([]int64, nVerts)
 	vertUnitCost[0] = 0
@@ -1753,24 +1912,27 @@ func (g *Graph) solveCoreWithForbid(
 		}
 	}
 
-	minRootTie := make(map[int]int64)
-	adjSet := make([]map[int]struct{}, nVerts)
-	for i := range adjSet {
-		adjSet[i] = make(map[int]struct{})
-	}
-	addUndirected := func(u, v int) {
-		if u == v {
-			return
-		}
-		adjSet[u][v] = struct{}{}
-		adjSet[v][u] = struct{}{}
-	}
+	minRootTie := make(map[int]int64, 32)
+	rawAdj := make([][]int, nVerts)
+	seenNB := make([]int, nVerts)
+	seenStamp := 1
+	// Super-root 0 neighbors (deduplicated via stamp array — zero per-vertex maps!)
 	for b := range baseRoot {
-		for _, nb := range g.Adj[b] {
+		bIdx, okB := g.NodeIdx[b]
+		if !okB {
+			continue
+		}
+		nbs := g.AdjIdx[bIdx]
+		ties := g.EdgeTie[bIdx]
+		for j, nbIdx := range nbs {
+			nb := g.NodeList[nbIdx]
 			if !baseRoot[nb] {
 				if vIdx, ok := idToIdx[nb]; ok {
-					addUndirected(0, vIdx)
-					tie := g.edgeGeoTie(b, nb)
+					if seenNB[vIdx] != seenStamp {
+						seenNB[vIdx] = seenStamp
+						rawAdj[0] = append(rawAdj[0], vIdx)
+					}
+					tie := ties[j]
 					if old, exists := minRootTie[vIdx]; !exists || tie < old {
 						minRootTie[vIdx] = tie
 					}
@@ -1779,12 +1941,25 @@ func (g *Graph) solveCoreWithForbid(
 		}
 	}
 	for i := 1; i < nVerts; i++ {
+		seenStamp++
 		nid := idxToID[i]
-		for _, nb := range g.Adj[nid] {
+		uIdx, okU := g.NodeIdx[nid]
+		if !okU {
+			continue
+		}
+		for _, nbIdx := range g.AdjIdx[uIdx] {
+			nb := g.NodeList[nbIdx]
+			var vIdx int
 			if baseRoot[nb] {
-				addUndirected(i, 0)
-			} else if vIdx, ok := idToIdx[nb]; ok {
-				addUndirected(i, vIdx)
+				vIdx = 0
+			} else if vi, ok := idToIdx[nb]; ok {
+				vIdx = vi
+			} else {
+				continue
+			}
+			if vIdx != i && seenNB[vIdx] != seenStamp {
+				seenNB[vIdx] = seenStamp
+				rawAdj[i] = append(rawAdj[i], vIdx)
 			}
 		}
 	}
@@ -1805,13 +1980,13 @@ func (g *Graph) solveCoreWithForbid(
 		return g.edgeGeoTie(idxToID[uGlobal], idxToID[vGlobal])
 	}
 
-	// Reduction 1: Iterative degree-1 non-terminal leaf pruning
+	// Reduction 1: Iterative degree-1 non-terminal leaf pruning (flat slices — zero map churn!)
 	alive := make([]bool, nVerts)
 	deg := make([]int, nVerts)
 	leafQ := make([]int, 0, nVerts)
 	for i := 0; i < nVerts; i++ {
 		alive[i] = true
-		deg[i] = len(adjSet[i])
+		deg[i] = len(rawAdj[i])
 		if !isTerm[i] && deg[i] <= 1 {
 			leafQ = append(leafQ, i)
 		}
@@ -1822,14 +1997,15 @@ func (g *Graph) solveCoreWithForbid(
 			continue
 		}
 		alive[u] = false
-		for v := range adjSet[u] {
-			delete(adjSet[v], u)
+		for _, v := range rawAdj[u] {
+			if !alive[v] {
+				continue
+			}
 			deg[v]--
-			if alive[v] && !isTerm[v] && deg[v] <= 1 {
+			if !isTerm[v] && deg[v] <= 1 {
 				leafQ = append(leafQ, v)
 			}
 		}
-		adjSet[u] = nil
 	}
 
 	if err := ctx.Err(); err != nil {
@@ -1842,8 +2018,9 @@ func (g *Graph) solveCoreWithForbid(
 		if !alive[u] {
 			continue
 		}
-		row := make([]int, 0, len(adjSet[u]))
-		for v := range adjSet[u] {
+		src := rawAdj[u]
+		row := make([]int, 0, deg[u])
+		for _, v := range src {
 			if alive[v] {
 				row = append(row, v)
 			}
@@ -1915,6 +2092,17 @@ func (g *Graph) solveCoreWithForbid(
 		if selectedVerts[i] {
 			connectedSet[idxToID[i]] = true
 		}
+	}
+
+	if req.KeepAllocated {
+		postProt := make(map[string]bool, len(prefSet)+len(mustRemoteOrConnect))
+		for p := range prefSet {
+			postProt[p] = true
+		}
+		for r := range mustRemoteOrConnect {
+			postProt[r] = true
+		}
+		g.pruneDeadEndAttrLeaves(connectedSet, postProt, roots)
 	}
 
 	report("applying", 100)
@@ -2089,55 +2277,68 @@ func solveBlock(
 		return out, true, nil
 	}
 
-	inBlock := make(map[int]bool, len(blockVerts))
+	nTotal := len(globalAdj)
+	inBlock := make([]bool, nTotal)
 	for _, v := range blockVerts {
 		inBlock[v] = true
 	}
 
-	bAdj := make(map[int]map[int]struct{}, len(blockVerts))
-	for _, u := range blockVerts {
-		m := make(map[int]struct{})
+	bAdj := make([][]int, len(blockVerts))
+	g2b := make([]int, nTotal)
+	for i := range g2b {
+		g2b[i] = -1
+	}
+	for bi, gv := range blockVerts {
+		g2b[gv] = bi
+	}
+	bDeg := make([]int, len(blockVerts))
+	for bi, u := range blockVerts {
+		row := make([]int, 0, len(globalAdj[u]))
 		for _, v := range globalAdj[u] {
 			if inBlock[v] {
-				m[v] = struct{}{}
+				row = append(row, v)
 			}
 		}
-		bAdj[u] = m
+		bAdj[bi] = row
+		bDeg[bi] = len(row)
 	}
 	isKeep := func(v int) bool {
 		return v == blockRootGlobal || globalIsTerm[v]
 	}
-	var q []int
-	for _, u := range blockVerts {
-		if !isKeep(u) && len(bAdj[u]) <= 1 {
+	alive := make([]bool, nTotal)
+	q := make([]int, 0, len(blockVerts))
+	for bi, u := range blockVerts {
+		alive[u] = true
+		if !isKeep(u) && bDeg[bi] <= 1 {
 			q = append(q, u)
 		}
 	}
-	alive := make(map[int]bool, len(blockVerts))
-	for _, u := range blockVerts {
-		alive[u] = true
-	}
 	for head := 0; head < len(q); head++ {
 		u := q[head]
-		if !alive[u] || isKeep(u) || len(bAdj[u]) > 1 {
+		ubi := g2b[u]
+		if !alive[u] || isKeep(u) || bDeg[ubi] > 1 {
 			continue
 		}
 		alive[u] = false
-		for v := range bAdj[u] {
-			delete(bAdj[v], u)
-			if alive[v] && !isKeep(v) && len(bAdj[v]) <= 1 {
+		for _, v := range bAdj[ubi] {
+			if !alive[v] {
+				continue
+			}
+			vbi := g2b[v]
+			bDeg[vbi]--
+			if !isKeep(v) && bDeg[vbi] <= 1 {
 				q = append(q, v)
 			}
 		}
 	}
 
-	isSuper := make(map[int]bool)
-	var superList []int
-	for _, u := range blockVerts {
+	isSuper := make([]bool, nTotal)
+	superList := make([]int, 0, len(blockVerts))
+	for bi, u := range blockVerts {
 		if !alive[u] {
 			continue
 		}
-		if isKeep(u) || len(bAdj[u]) != 2 {
+		if isKeep(u) || bDeg[bi] != 2 {
 			isSuper[u] = true
 			superList = append(superList, u)
 		}
@@ -2146,7 +2347,10 @@ func solveBlock(
 		return []int{blockRootGlobal}, true, nil
 	}
 	sort.Ints(superList)
-	g2l := make(map[int]int, len(superList))
+	g2l := make([]int, nTotal)
+	for i := range g2l {
+		g2l[i] = -1
+	}
 	for li, gv := range superList {
 		g2l[gv] = li
 	}
@@ -2154,19 +2358,15 @@ func solveBlock(
 	rootLocal := g2l[blockRootGlobal]
 
 	type pairKey struct{ a, b int }
-	bestEdge := make(map[pairKey]contractedEdge)
+	bestEdge := make(map[pairKey]contractedEdge, mVerts*2)
 
-	visitedChainVert := make(map[int]bool)
+	visitedChainVert := make([]bool, nTotal)
 	for _, uGlobal := range superList {
 		uLocal := g2l[uGlobal]
-		nbrs := make([]int, 0, len(bAdj[uGlobal]))
-		for nb := range bAdj[uGlobal] {
-			if alive[nb] {
-				nbrs = append(nbrs, nb)
+		for _, first := range bAdj[g2b[uGlobal]] {
+			if !alive[first] {
+				continue
 			}
-		}
-		sort.Ints(nbrs)
-		for _, first := range nbrs {
 			if isSuper[first] {
 				vLocal := g2l[first]
 				if uLocal < vLocal {
@@ -2195,7 +2395,7 @@ func solveBlock(
 				chainCost += tStep + vertUnitCost[cur]
 				var next int
 				foundNext := false
-				for nb := range bAdj[cur] {
+				for _, nb := range bAdj[g2b[cur]] {
 					if alive[nb] && nb != prev {
 						next = nb
 						foundNext = true
@@ -2246,6 +2446,9 @@ func solveBlock(
 		}
 		cAdj[b] = append(cAdj[b], contractedEdge{to: a, cost: ce.cost, tieCost: ce.tieCost, chain: rev})
 	}
+	for i := range cAdj {
+		sort.Slice(cAdj[i], func(a, b int) bool { return cAdj[i][a].to < cAdj[i][b].to })
+	}
 
 	nodeWeight := make([]int64, mVerts)
 	var nonRootTerms []int
@@ -2265,7 +2468,7 @@ func solveBlock(
 	}
 
 	if len(nonRootTerms) <= 12 {
-		chosenGlobal, err := dreyfusWagnerExact(ctx, mVerts, rootLocal, nonRootTerms, nodeWeight, cAdj, superList, onSubProgress)
+		chosenGlobal, err := dreyfusWagnerExact(ctx, mVerts, rootLocal, nonRootTerms, nodeWeight, cAdj, superList, nil, onSubProgress)
 		if err != nil {
 			return nil, false, err
 		}
@@ -2280,18 +2483,93 @@ type pqItem struct {
 	v    int
 	dist int64
 }
-type minPQ []pqItem
 
-func (p minPQ) Len() int            { return len(p) }
-func (p minPQ) Less(i, j int) bool  { return p[i].dist < p[j].dist }
-func (p minPQ) Swap(i, j int)       { p[i], p[j] = p[j], p[i] }
-func (p *minPQ) Push(x interface{}) { *p = append(*p, x.(pqItem)) }
-func (p *minPQ) Pop() interface{} {
-	old := *p
-	n := len(old)
-	it := old[n-1]
-	*p = old[:n-1]
-	return it
+// Concrete zero-allocation 4-ary min-heap (halves tree depth vs binary heap and fits 4 children in 1 cache line).
+type minHeap []pqItem
+
+func (h *minHeap) init() {
+	a := *h
+	n := len(a)
+	for i := (n - 2) / 4; i >= 0; i-- {
+		h.down(i)
+	}
+}
+
+func (h *minHeap) push(v int, dist int64) {
+	*h = append(*h, pqItem{v: v, dist: dist})
+	a := *h
+	i := len(a) - 1
+	for i > 0 {
+		p := (i - 1) >> 2
+		if a[p].dist <= a[i].dist {
+			break
+		}
+		a[p], a[i] = a[i], a[p]
+		i = p
+	}
+}
+
+func (h *minHeap) pop() pqItem {
+	a := *h
+	top := a[0]
+	last := len(a) - 1
+	a[0] = a[last]
+	*h = a[:last]
+	if last > 0 {
+		h.down(0)
+	}
+	return top
+}
+
+func (h *minHeap) down(i int) {
+	a := *h
+	n := len(a)
+	for {
+		c := i*4 + 1
+		if c >= n {
+			break
+		}
+		sm := c
+		smD := a[c].dist
+		end := c + 4
+		if end > n {
+			end = n
+		}
+		for j := c + 1; j < end; j++ {
+			if a[j].dist < smD {
+				sm = j
+				smD = a[j].dist
+			}
+		}
+		if a[i].dist <= smD {
+			break
+		}
+		a[i], a[sm] = a[sm], a[i]
+		i = sm
+	}
+}
+
+// dwScratch holds reusable DP tables across LNS windows to cut repeated multi-MB allocations.
+type dwScratch struct {
+	dp         []int64
+	parentKind []uint8
+	parentArg  []int32
+	parentEdge []int16
+	pq         minHeap
+}
+
+func (s *dwScratch) ensure(total int) {
+	if cap(s.dp) < total {
+		s.dp = make([]int64, total)
+		s.parentKind = make([]uint8, total)
+		s.parentArg = make([]int32, total)
+		s.parentEdge = make([]int16, total)
+	} else {
+		s.dp = s.dp[:total]
+		s.parentKind = s.parentKind[:total]
+		s.parentArg = s.parentArg[:total]
+		s.parentEdge = s.parentEdge[:total]
+	}
 }
 
 func dreyfusWagnerExact(
@@ -2302,27 +2580,36 @@ func dreyfusWagnerExact(
 	nodeWeight []int64,
 	cAdj [][]contractedEdge,
 	superList []int,
+	scratch *dwScratch,
 	onSubProgress func(float64),
 ) ([]int, error) {
 	k := len(terms)
 	numMasks := 1 << k
+	total := numMasks * m
 
-	dp := make([]int64, numMasks*m)
-	parentKind := make([]uint8, numMasks*m)
-	parentArg := make([]int32, numMasks*m)
-	parentEdge := make([]int16, numMasks*m)
+	if scratch == nil {
+		scratch = &dwScratch{}
+	}
+	scratch.ensure(total)
+	dp := scratch.dp
+	parentKind := scratch.parentKind
+	parentArg := scratch.parentArg
+	parentEdge := scratch.parentEdge
+	pq := scratch.pq
 
-	for i := range dp {
+	for i := 0; i < total; i++ {
 		dp[i] = infCost
+		parentKind[i] = 0
 	}
 	for ti, tv := range terms {
 		dp[(1<<ti)*m+tv] = nodeWeight[tv]
 	}
 
-	var pq minPQ
+	fullMask := numMasks - 1
 	for mask := 1; mask < numMasks; mask++ {
 		if mask&63 == 0 {
 			if err := ctx.Err(); err != nil {
+				scratch.pq = pq
 				return nil, ErrCanceled
 			}
 			if onSubProgress != nil {
@@ -2330,6 +2617,11 @@ func dreyfusWagnerExact(
 			}
 		}
 		base := mask * m
+		dpBase := dp[base : base+m]
+		pkBase := parentKind[base : base+m]
+		paBase := parentArg[base : base+m]
+		peBase := parentEdge[base : base+m]
+
 		if (mask & (mask - 1)) != 0 {
 			lowest := mask & -mask
 			for sub := (mask - 1) & mask; sub > 0; sub = (sub - 1) & mask {
@@ -2339,53 +2631,79 @@ func dreyfusWagnerExact(
 				rem := mask ^ sub
 				subBase := sub * m
 				remBase := rem * m
+				dpSub := dp[subBase : subBase+m]
+				dpRem := dp[remBase : remBase+m]
 				for u := 0; u < m; u++ {
-					a := dp[subBase+u]
+					a := dpSub[u]
 					if a >= infCost {
 						continue
 					}
-					b := dp[remBase+u]
+					b := dpRem[u]
 					if b >= infCost {
 						continue
 					}
 					cand := a + b - nodeWeight[u]
-					if cand < dp[base+u] {
-						dp[base+u] = cand
-						parentKind[base+u] = 1
-						parentArg[base+u] = int32(sub)
+					if cand < dpBase[u] {
+						dpBase[u] = cand
+						pkBase[u] = 1
+						paBase[u] = int32(sub)
 					}
 				}
 			}
 		}
 
+		// Exact Active-Frontier Filter: only seed pq with vertices u that can actually relax >= 1 neighbor!
+		// Any u with D0(u) + e.cost + w(v) >= D0(v) for all neighbors v is a guaranteed Dijkstra no-op unless
+		// later improved (at which point it will be pushed with its strictly smaller distance).
 		pq = pq[:0]
 		for u := 0; u < m; u++ {
-			if dp[base+u] < infCost {
-				pq = append(pq, pqItem{v: u, dist: dp[base+u]})
-			}
-		}
-		heap.Init(&pq)
-		for len(pq) > 0 {
-			cur := heap.Pop(&pq).(pqItem)
-			u := cur.v
-			if cur.dist != dp[base+u] {
+			du := dpBase[u]
+			if du >= infCost {
 				continue
 			}
-			for ei, e := range cAdj[u] {
+			if mask == fullMask && du >= dpBase[rootLocal] {
+				continue
+			}
+			row := cAdj[u]
+			canRelax := false
+			for ei := range row {
+				e := &row[ei]
+				if du+e.cost+nodeWeight[e.to] < dpBase[e.to] {
+					canRelax = true
+					break
+				}
+			}
+			if canRelax {
+				pq = append(pq, pqItem{v: u, dist: du})
+			}
+		}
+		pq.init()
+		for len(pq) > 0 {
+			cur := pq.pop()
+			u := cur.v
+			if cur.dist != dpBase[u] {
+				continue
+			}
+			if mask == fullMask && cur.dist >= dpBase[rootLocal] {
+				break
+			}
+			row := cAdj[u]
+			for ei := range row {
+				e := &row[ei]
 				v := e.to
 				cand := cur.dist + e.cost + nodeWeight[v]
-				if cand < dp[base+v] {
-					dp[base+v] = cand
-					parentKind[base+v] = 2
-					parentArg[base+v] = int32(u)
-					parentEdge[base+v] = int16(ei)
-					heap.Push(&pq, pqItem{v: v, dist: cand})
+				if cand < dpBase[v] {
+					dpBase[v] = cand
+					pkBase[v] = 2
+					paBase[v] = int32(u)
+					peBase[v] = int16(ei)
+					pq.push(v, cand)
 				}
 			}
 		}
 	}
+	scratch.pq = pq
 
-	fullMask := numMasks - 1
 	chosenMap := make(map[int]bool)
 	chosenMap[superList[rootLocal]] = true
 
@@ -2479,105 +2797,140 @@ func solveLargeBlockLNS(
 		seeds = append(seeds, terms[i])
 	}
 
+	type seedRes struct {
+		score  int64
+		global []int
+		super  []bool
+		edges  map[[2]int]bool
+	}
+	seedResults := make([]seedRes, len(seeds))
+	workers := runtime.GOMAXPROCS(0)
+	if workers > len(seeds) {
+		workers = len(seeds)
+	}
+	if workers < 1 {
+		workers = 1
+	}
+	seedJobs := make(chan int, len(seeds))
+	for si := range seeds {
+		seedJobs <- si
+	}
+	close(seedJobs)
+
+	var wgSeeds sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wgSeeds.Add(1)
+		go func() {
+			defer wgSeeds.Done()
+			dist := make([]int64, m)
+			prevU := make([]int, m)
+			var pq minHeap
+			for si := range seedJobs {
+				if ctx.Err() != nil {
+					return
+				}
+				seed := seeds[si]
+				candSuper := make([]bool, m)
+				candEdge := make(map[[2]int]bool)
+				candSuper[seed] = true
+
+				rem := make(map[int]bool, len(terms)+1)
+				if seed != rootLocal {
+					rem[rootLocal] = true
+				}
+				for _, t := range terms {
+					if t != seed {
+						rem[t] = true
+					}
+				}
+
+				for len(rem) > 0 {
+					for i := 0; i < m; i++ {
+						if candSuper[i] {
+							dist[i] = 0
+						} else {
+							dist[i] = infCost
+						}
+						prevU[i] = -1
+					}
+					pq = pq[:0]
+					for i := 0; i < m; i++ {
+						if candSuper[i] {
+							pq = append(pq, pqItem{v: i, dist: 0})
+						}
+					}
+					pq.init()
+					bestT := -1
+					for len(pq) > 0 {
+						cur := pq.pop()
+						u := cur.v
+						if cur.dist != dist[u] {
+							continue
+						}
+						if rem[u] {
+							bestT = u
+							break
+						}
+						for _, e := range cAdj[u] {
+							v := e.to
+							ek := edgeKey(u, v)
+							eCost := e.cost
+							if candEdge[ek] {
+								eCost = 0
+							}
+							vCost := nodeWeight[v]
+							if candSuper[v] {
+								vCost = 0
+							}
+							cand := cur.dist + eCost + vCost
+							if cand < dist[v] {
+								dist[v] = cand
+								prevU[v] = u
+								pq.push(v, cand)
+							}
+						}
+					}
+					if bestT == -1 {
+						break
+					}
+					delete(rem, bestT)
+					for cur := bestT; prevU[cur] != -1; {
+						p := prevU[cur]
+						candSuper[cur] = true
+						candEdge[edgeKey(p, cur)] = true
+						cur = p
+					}
+					candSuper[bestT] = true
+				}
+
+				candGlobal := expandContractedSelection(m, candSuper, candEdge, cAdj, superList)
+				candScore := evaluateSelectionCost(m, candSuper, candEdge, cAdj, superList, vertUnitCost)
+				seedResults[si] = seedRes{score: candScore, global: candGlobal, super: candSuper, edges: candEdge}
+			}
+		}()
+	}
+	wgSeeds.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, false, ErrCanceled
+	}
+
 	var inTreeSuper []bool
 	var usedEdge map[[2]int]bool
 	var currentGlobal []int
 	bestScore := infCost
-
-	dist := make([]int64, m)
-	prevU := make([]int, m)
-	var pq minPQ
-
-	for si, seed := range seeds {
-		if err := ctx.Err(); err != nil {
-			return nil, false, ErrCanceled
-		}
-		candSuper := make([]bool, m)
-		candEdge := make(map[[2]int]bool)
-		candSuper[seed] = true
-
-		rem := make(map[int]bool, len(terms)+1)
-		if seed != rootLocal {
-			rem[rootLocal] = true
-		}
-		for _, t := range terms {
-			if t != seed {
-				rem[t] = true
-			}
-		}
-
-		for len(rem) > 0 {
-			for i := 0; i < m; i++ {
-				if candSuper[i] {
-					dist[i] = 0
-				} else {
-					dist[i] = infCost
-				}
-				prevU[i] = -1
-			}
-			pq = pq[:0]
-			for i := 0; i < m; i++ {
-				if candSuper[i] {
-					pq = append(pq, pqItem{v: i, dist: 0})
-				}
-			}
-			heap.Init(&pq)
-			bestT := -1
-			for len(pq) > 0 {
-				cur := heap.Pop(&pq).(pqItem)
-				u := cur.v
-				if cur.dist != dist[u] {
-					continue
-				}
-				if rem[u] {
-					bestT = u
-					break
-				}
-				for _, e := range cAdj[u] {
-					v := e.to
-					ek := edgeKey(u, v)
-					eCost := e.cost
-					if candEdge[ek] {
-						eCost = 0
-					}
-					vCost := nodeWeight[v]
-					if candSuper[v] {
-						vCost = 0
-					}
-					cand := cur.dist + eCost + vCost
-					if cand < dist[v] {
-						dist[v] = cand
-						prevU[v] = u
-						heap.Push(&pq, pqItem{v: v, dist: cand})
-					}
-				}
-			}
-			if bestT == -1 {
-				break
-			}
-			delete(rem, bestT)
-			for cur := bestT; prevU[cur] != -1; {
-				p := prevU[cur]
-				candSuper[cur] = true
-				candEdge[edgeKey(p, cur)] = true
-				cur = p
-			}
-			candSuper[bestT] = true
-		}
-
-		candGlobal := expandContractedSelection(m, candSuper, candEdge, cAdj, superList)
-		candScore := evaluateSelectionCost(m, candSuper, candEdge, cAdj, superList, vertUnitCost)
-		if currentGlobal == nil || candScore < bestScore {
-			bestScore = candScore
-			currentGlobal = candGlobal
-			inTreeSuper = candSuper
-			usedEdge = candEdge
-		}
-		if onSubProgress != nil {
-			onSubProgress(float64(si+1) / float64(len(seeds)) * 35.0)
+	for _, sr := range seedResults {
+		if sr.global != nil && (currentGlobal == nil || sr.score < bestScore) {
+			bestScore = sr.score
+			currentGlobal = sr.global
+			inTreeSuper = sr.super
+			usedEdge = sr.edges
 		}
 	}
+	if onSubProgress != nil {
+		onSubProgress(35.0)
+	}
 
+	var pq minHeap
 	termDists := make([][]int64, len(terms))
 	for ti, tv := range terms {
 		d := make([]int64, m)
@@ -2586,9 +2939,9 @@ func solveLargeBlockLNS(
 		}
 		d[tv] = 0
 		pq = pq[:0]
-		heap.Push(&pq, pqItem{v: tv, dist: 0})
+		pq.push(tv, 0)
 		for len(pq) > 0 {
-			cur := heap.Pop(&pq).(pqItem)
+			cur := pq.pop()
 			if cur.dist != d[cur.v] {
 				continue
 			}
@@ -2596,13 +2949,14 @@ func solveLargeBlockLNS(
 				cand := cur.dist + e.cost + nodeWeight[e.to]
 				if cand < d[e.to] {
 					d[e.to] = cand
-					heap.Push(&pq, pqItem{v: e.to, dist: cand})
+					pq.push(e.to, cand)
 				}
 			}
 		}
 		termDists[ti] = d
 	}
 
+	var lnsScratch dwScratch
 	const winSize = 9
 	totalCenters := len(terms)
 	for pass := 0; pass < 2; pass++ {
@@ -2663,7 +3017,7 @@ func solveLargeBlockLNS(
 				continue
 			}
 
-			candWinGlobal, err := dreyfusWagnerExact(ctx, m, rootLocal, activeWin, localWeight, localAdj, superList, nil)
+			candWinGlobal, err := dreyfusWagnerExact(ctx, m, rootLocal, activeWin, localWeight, localAdj, superList, &lnsScratch, nil)
 			if err != nil {
 				return nil, false, err
 			}
@@ -2907,7 +3261,7 @@ func optimizeKeyPathExchange(
 	compB := make([]int, n)
 	dist := make([]int64, n)
 	prev := make([]int, n)
-	var pq minPQ
+	var pq minHeap
 	stamp := 0
 
 	for pass := 0; pass < 24; pass++ {
@@ -3039,11 +3393,11 @@ func optimizeKeyPathExchange(
 				dist[a] = 0
 				pq = append(pq, pqItem{v: a, dist: 0})
 			}
-			heap.Init(&pq)
+			pq.init()
 
 			hit := -1
 			for len(pq) > 0 {
-				cur := heap.Pop(&pq).(pqItem)
+				cur := pq.pop()
 				u := cur.v
 				if cur.dist != dist[u] {
 					continue
@@ -3067,7 +3421,7 @@ func optimizeKeyPathExchange(
 					if cand < dist[v] && cand < oldTotalCost {
 						dist[v] = cand
 						prev[v] = u
-						heap.Push(&pq, pqItem{v: v, dist: cand})
+						pq.push(v, cand)
 					}
 				}
 			}
@@ -3127,7 +3481,7 @@ func optimizeKeyVertexRelocation(
 		d[k] = make([]int64, n)
 		p[k] = make([]int, n)
 	}
-	var pq minPQ
+	var pq minHeap
 
 	for pass := 0; pass < 12; pass++ {
 		selAdj := make([][]int, n)
@@ -3236,9 +3590,9 @@ func optimizeKeyVertexRelocation(
 					dk[s] = 0
 					pq = append(pq, pqItem{v: s, dist: 0})
 				}
-				heap.Init(&pq)
+				pq.init()
 				for len(pq) > 0 {
-					cur := heap.Pop(&pq).(pqItem)
+					cur := pq.pop()
 					u := cur.v
 					if cur.dist != dk[u] || cur.dist >= oldTotalCost {
 						continue
@@ -3255,7 +3609,7 @@ func optimizeKeyVertexRelocation(
 						if cand < dk[v] && cand < oldTotalCost {
 							dk[v] = cand
 							pk[v] = u
-							heap.Push(&pq, pqItem{v: v, dist: cand})
+							pq.push(v, cand)
 						}
 					}
 				}

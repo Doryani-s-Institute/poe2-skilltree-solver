@@ -569,14 +569,20 @@
           }
         }
       }
+      const rootL = g2l[0];
+      const fullMask = numMasks - 1;
       const pq = createMinPQ();
       for (let u = 0; u < m; u++) {
-        if (dp[base + u] < INF) pq.push(u, dp[base + u]);
+        const du = dp[base + u];
+        if (du < INF && (mask !== fullMask || du < dp[base + rootL])) {
+          pq.push(u, du);
+        }
       }
       while (pq.size > 0) {
         const cur = pq.pop();
         const u = cur.id;
         if (cur.d !== dp[base + u]) continue;
+        if (mask === fullMask && cur.d >= dp[base + rootL]) break;
         const row = cAdj[u];
         for (let ei = 0; ei < row.length; ei++) {
           const e = row[ei];
@@ -620,10 +626,198 @@
     return outTree;
   }
 
+  const MAX_AFFINITY_BONUS_PER_NODE = 2500;
+  const AFFINITY_STEM_MAP = {
+    ignites: "ignite", ignited: "ignite", igniting: "ignite",
+    burns: "burn", burning: "burn",
+    bleeds: "bleed", bleeding: "bleed",
+    poisons: "poison", poisoned: "poison", poisoning: "poison",
+    shocks: "shock", shocked: "shock", shocking: "shock",
+    chills: "chill", chilled: "chill", chilling: "chill",
+    freezes: "freeze", frozen: "freeze", freezing: "freeze",
+    electrocutes: "electrocute", electrocuted: "electrocute",
+    ailments: "ailment", grenades: "grenade", detonators: "detonator",
+    attacks: "attack", spells: "spell", projectiles: "projectile",
+    bolts: "bolt", crossbows: "crossbow", bows: "bow",
+    minions: "minion", totems: "totem", warcries: "warcry",
+    curses: "curse", flasks: "flask", charms: "charm",
+    hits: "hit", hitting: "hit", crits: "crit", charges: "charge",
+    allies: "ally", companions: "companion", traps: "trap", mines: "mine",
+    marks: "mark", banners: "banner", hazards: "hazard",
+    enemies: "enemy", skills: "skill",
+  };
+  const AFFINITY_GLUE_WORDS = new Set([
+    "you", "your", "with", "from", "for", "of", "to", "on", "in", "the", "a", "an", "and", "or", "by",
+    "as", "if", "have", "has", "had", "are", "is", "be", "been", "being", "that", "this", "they", "them",
+    "their", "it", "its", "at", "per", "up", "any", "all", "while", "when", "during", "recently", "past",
+    "second", "seconds", "can", "cannot", "not", "no", "than", "into", "against", "within", "based", "equal",
+    "equivalent", "also", "only", "each", "every", "different", "already", "inflict", "inflicted", "deal",
+    "deals", "dealing", "gain", "gains", "gained", "increased", "reduced", "more", "less", "additional",
+    "extra", "maximum", "minimum", "enemy", "skill", "hit", "damage", "chance", "effect", "effects",
+    "rate", "value",
+  ]);
+  const AFFINITY_BIGRAM_ONLY = new Set([
+    "magnitude", "duration", "speed", "recovery", "time", "threshold", "cost", "limit",
+  ]);
+
+  function extractNodeStatFeaturesJS(n) {
+    const enStats = n && n.stats && Array.isArray(n.stats.en) ? n.stats.en : null;
+    if (!enStats || enStats.length === 0) return { templates: [], phrases: [], tokens: [] };
+    const tplSet = new Set();
+    const phrSet = new Set();
+    const tokSet = new Set();
+    for (let si = 0; si < enStats.length; si++) {
+      const s = String(enStats[si] || "").toLowerCase().trim();
+      if (!s) continue;
+      const tpl = s.replace(/[+-]?\d+(?:\.\d+)?%?/g, "#").replace(/\s+/g, " ").trim();
+      if (tpl) tplSet.add(tpl);
+      const parts = s.split(/[^a-z]+/);
+      const filtered = [];
+      const lineWords = new Set();
+      for (let pi = 0; pi < parts.length; pi++) {
+        let w = parts[pi];
+        if (!w || w.length <= 1) continue;
+        if (AFFINITY_STEM_MAP[w]) w = AFFINITY_STEM_MAP[w];
+        lineWords.add(w);
+        if (AFFINITY_GLUE_WORDS.has(w)) continue;
+        filtered.push(w);
+        if (!AFFINITY_BIGRAM_ONLY.has(w)) tokSet.add(w);
+      }
+      for (let i = 0; i + 1 < filtered.length; i++) {
+        phrSet.add(filtered[i] + "_" + filtered[i + 1]);
+      }
+      if (lineWords.has("ignite") && lineWords.has("faster")) phrSet.add("__faster_ignite");
+      if (lineWords.has("bleed") && lineWords.has("faster")) phrSet.add("__faster_bleed");
+      if (lineWords.has("poison") && lineWords.has("faster")) phrSet.add("__faster_poison");
+      if (lineWords.has("ailment") && lineWords.has("faster")) phrSet.add("__faster_ailment");
+      if (lineWords.has("flammability")) phrSet.add("__flammability");
+      if (lineWords.has("damaging") && lineWords.has("ailment") && lineWords.has("magnitude")) phrSet.add("__damaging_ailment_mag");
+      if (lineWords.has("ignite") && lineWords.has("magnitude") && !lineWords.has("flammability")) phrSet.add("__ignite_mag");
+      if (lineWords.has("grenade") && lineWords.has("cooldown")) phrSet.add("__grenade_cd");
+      if (lineWords.has("grenade") && lineWords.has("area")) phrSet.add("__grenade_aoe");
+      if (lineWords.has("critical") && (lineWords.has("bonus") || lineWords.has("multiplier"))) phrSet.add("__crit_bonus");
+      if (lineWords.has("critical") && lineWords.has("chance")) phrSet.add("__crit_chance");
+    }
+    return {
+      templates: Array.from(tplSet),
+      phrases: Array.from(phrSet),
+      tokens: Array.from(tokSet),
+    };
+  }
+
+  const treeFeatCache = new WeakMap();
+
+  function getCachedTreeFeaturesJS(tree) {
+    let cache = treeFeatCache.get(tree);
+    if (cache) return cache;
+    cache = new Map();
+    const nodes = tree && tree.nodes;
+    if (nodes) {
+      for (const nid in nodes) {
+        const n = nodes[nid];
+        if (n && !n.refOnly && n.stats && Array.isArray(n.stats.en) && n.stats.en.length > 0) {
+          cache.set(nid, extractNodeStatFeaturesJS(n));
+        }
+      }
+    }
+    treeFeatCache.set(tree, cache);
+    return cache;
+  }
+
+  // Strictly sub-PointUnit (<2,500 vs 1,000,000) stat affinity costs: never adds an extra passive point,
+  // while preferring equal-point small passives whose stats align with the group's target notables.
+  function buildAffinityNodeCosts(tree, targets) {
+    if (!tree || !tree.nodes || !targets) return null;
+    const targetSet = targets instanceof Set ? targets : new Set(targets);
+    if (targetSet.size === 0) return null;
+    const featCache = getCachedTreeFeaturesJS(tree);
+    const tplCnt = new Map();
+    const phrCnt = new Map();
+    const tokCnt = new Map();
+    let hasAny = false;
+    for (const tid of targetSet) {
+      const f = featCache.get(tid);
+      if (!f) continue;
+      for (const t of f.templates) {
+        tplCnt.set(t, (tplCnt.get(t) || 0) + 1);
+        hasAny = true;
+      }
+      for (const p of f.phrases) {
+        phrCnt.set(p, (phrCnt.get(p) || 0) + 1);
+        hasAny = true;
+      }
+      for (const tok of f.tokens) {
+        tokCnt.set(tok, (tokCnt.get(tok) || 0) + 1);
+        hasAny = true;
+      }
+    }
+    if (!hasAny) return null;
+
+    const costs = new Map();
+    for (const [nid, f] of featCache) {
+      const n = tree.nodes[nid];
+      if (!n || n.kind !== "small" || n.attr || targetSet.has(nid)) continue;
+      let score = 0;
+      for (const t of f.templates) {
+        const c = tplCnt.get(t) || 0;
+        if (c > 0) score += c * 600;
+      }
+      for (const p of f.phrases) {
+        const c = phrCnt.get(p) || 0;
+        if (c > 0) score += c * 180;
+      }
+      for (const tok of f.tokens) {
+        const c = tokCnt.get(tok) || 0;
+        if (c > 0) score += c * 70;
+      }
+      if (score > MAX_AFFINITY_BONUS_PER_NODE) score = MAX_AFFINITY_BONUS_PER_NODE;
+      if (score > 0) costs.set(nid, 1000000 - score);
+    }
+    return costs.size > 0 ? costs : null;
+  }
+
+  function pruneDeadEndAttrLeaves(tree, adj, allocSet, protectedSet, rootSet) {
+    if (!tree || !tree.nodes || !allocSet || allocSet.size === 0) return;
+    const condGates = new Set();
+    const markGates = (s) => {
+      if (!s) return;
+      for (const id of s) {
+        const n = tree.nodes[id];
+        if (n && n.unlock && !n.unlock.asc && Array.isArray(n.unlock.nodes)) {
+          for (const g of n.unlock.nodes) condGates.add(String(g));
+        }
+      }
+    };
+    markGates(allocSet);
+    markGates(protectedSet);
+
+    let removed = true;
+    while (removed) {
+      removed = false;
+      const ids = Array.from(allocSet).sort();
+      for (let i = 0; i < ids.length; i++) {
+        const u = ids[i];
+        if ((rootSet && rootSet.has(u)) || (protectedSet && protectedSet.has(u)) || condGates.has(u)) continue;
+        const n = tree.nodes[u];
+        if (!n || n.kind !== "small" || !n.attr) continue;
+        let deg = 0;
+        for (const v of adj.get(u) || []) {
+          if ((rootSet && rootSet.has(v)) || allocSet.has(v) || (protectedSet && protectedSet.has(v))) deg++;
+        }
+        if (deg <= 1) {
+          allocSet.delete(u);
+          removed = true;
+        }
+      }
+    }
+  }
+
   global.Poe2BrowserSolver = {
     pruneRedundantCostAware,
     optimizeKeyPathExchange,
     optimizeKeyVertexRelocation,
     solveExactSmallInBrowser,
+    buildAffinityNodeCosts,
+    pruneDeadEndAttrLeaves,
   };
 })(window);

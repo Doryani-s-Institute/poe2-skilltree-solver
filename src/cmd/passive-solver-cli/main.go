@@ -62,7 +62,7 @@ type rawNode struct {
 	Oracle     bool           `json:"oracle"`
 	CondHidden bool           `json:"condHidden"`
 	RefOnly    bool           `json:"refOnly"`
-	IsAttr     bool           `json:"isAttribute"`
+	IsAttr     bool           `json:"attr"`
 }
 
 type rawAsc struct {
