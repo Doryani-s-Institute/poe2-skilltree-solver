@@ -1,14 +1,34 @@
-# PoE2 1.0 角色天赋最优路线求解器 (v17)
+# PoE2 1.0 角色天赋最优路线求解器 (v19)
 
 参考 `mygo-atlas` 的三栏桌面交互逻辑与 `poe2-1.0-skilltree-bilingual` 的清爽画布渲染构建的《流放之路2》（Path of Exile 2）1.0.0c「瓦爾克拉斯征服者」（Conquerors of Wraeclast）**角色被动天赋树最优路线求解器与珠宝范围模拟器**。
 
 ## 产物入口
 
-- **v17 免安装桌面版（单文件原生窗口，推荐）**：`poe2-passive-solver_v17.exe`
-  - 基于 `github.com/egoist/mygo` + WebView2 打包，内置 Go 多核精确 Steiner 树与多武器组联合路线求解引擎；v17 全面升级 **武器组 I / II / III 原生圆弧轨道连线渲染**、**未解锁隐藏天赋跨桥断连防护与全量武器组连通性收敛**、**悬停局部路径/涂油/退点与详情弹窗联动**，并支持**选择「萬兵之主」默认解锁第 3 组 + 30 点上限、选择「女巫獵人」默认解锁 124 点上限**（无需先手动点亮升华岛节点）。
-- **v17 离线单文件网页版**：`poe2-passive-solver_v17.html`
+- **v19 免安装桌面版（单文件原生窗口，推荐）**：`poe2-passive-solver_v19.exe`
+  - 基于 `github.com/egoist/mygo` + WebView2 打包，内置 Go 多核精确 Steiner 树与多武器组联合路线求解引擎。
+- **v19 离线单文件网页版**：`poe2-passive-solver_v19.html`
   - 内联全量 1.0 正式版三语角色天赋数据、4 个独立模块化前端引擎（`solver_browser.js` / `pob_codec.js` / `weapon_sets.js` / `nearby_notables.js`）与 4 张官方 WebP 雪碧图，无需任何后端服务即可离线双击运行（浏览器端同样内置完整的多武器组联合 Steiner 求解器）。
-- **历史基线保留**：`poe2-passive-solver_v16.exe`、`poe2-passive-solver_v16.html`、`poe2-passive-solver_v15.exe`、`poe2-passive-solver_v15.html` … `poe2-passive-solver_v1.exe`、`poe2-passive-solver_v1.html`（按版本规范独立保留）。
+- **历史基线保留**：`poe2-passive-solver_v18.html`、`poe2-passive-solver_v17.exe`、`poe2-passive-solver_v17.html` …（按版本规范独立保留）。
+
+## v19 新增：Go 求解器提速 2×–7×（堆分配 -82%）、685× 指针命中加速、CLI 属性导出修复与窄屏/PNG 导出优化
+
+1. **Go 求解器深度性能优化与内存降噪（最优性 100% 保持一致）**
+   - `LoadGraph` 预构建稠密整型邻接索引、预计算欧氏距离表与 `sync.Once` 懒缓存词缀特征；以零装箱 4 叉最小堆 `minHeap` 替代 `container/heap`；`dreyfusWagnerExact` 启用可复用 `dwScratch`、数学等价 Active-Frontier 过滤与 `fullMask` 提前退出；`solveLargeBlockLNS` 多起点贪心多核并行；`solveMaxJewels` 与 `solveSingleBranch` 全面转为稠密整型数组 BFS 及椭圆边界封闭 `forbid`。
+   - 实测 4 项核心基准：`max_jewels` 提速 **2.7×–7.3×**、3 武器组 `KaBaAkh_CoW` 从 `4.50s` 降至 **`2.26s`**、總堆分配由 **`4,825 MB` 降至 `859 MB`（-82.2%）**。
+2. **前端画布渲染、交互与高清 PNG 导出优化**
+   - `hitTestNode` 引入 2D 空间哈希网格（5,000 次指针查询 `3,540.9ms → 5.2ms`，**685×** 提速）；启动预计算全部圆弧几何并按普通/先知/条件隐藏预分区边列表；浏览器词缀特征改用 `WeakMap` 树级缓存（10.7× 提速）；求解中按 `Esc` 可直接取消。
+   - `exportHighResPNG` 信息框按 `measureText` 动态宽度防溢出，并在启用武器组时自动绘制 `主樹 / 武器組 I / II / III` 彩色图例；统一浅色/暗色主题 CSS 变量并修复 `1024px` 窄窗口下搜索框裁切与详情栏标题折行。
+3. **无头 CLI 与 PoB2 导入健壮性修复**
+   - 修复 `passive-solver-cli` 的 `rawNode.IsAttr` JSON 标签错配（`"isAttribute"` → `"attr"`），使 `--attr-choice str|dex|int` 正确写入 `+5` 属性点选择；`pob.go` 补充跨武器组重复节点去重。
+
+## v18 新增：武器组非主线专属支线归组 · 同点数按组自动词缀亲和度寻路 · 悬空属性残枝清理
+
+1. **修复武器组溢出缓解竞态与悬空 `+5 能力` 残枝问题**
+   - `relieveOverflow` 改为对 `seed0` 与 `seed1` 分别独立缓解后择优，避免次优绕路覆盖更优干道并残留悬空属性死枝；新增求解后 `pruneDeadEndAttrLeaves` 剪枝；当画布无未加星手工核心/基石/珠宝孔时，主按钮 **「自动生成」** 自动执行干净全局重算，且旧全局加点不再覆盖显式武器组偏爱。
+2. **非主线武器组专属支线归属武器组（如 `易爆催化劑`、`團簇炸彈`、`煉金之油`）**
+   - 反转同生效/总点数下的平局偏好并放宽第 5 步末梢回退至满预算；确需超上限借点给全局时，优先借用通用 `+5 能力` 旅行节点（含满额 Cluster-for-Attribute 置换），将功能小点保留在武器组内。
+3. **同点数按组自动词缀亲和度寻路（如 `爆燃` 优先 `更快點燃` 而非 `易燃幅度`）**
+   - 新增严格次级词缀亲和度权重（单点上限 `2,500 << 1,000,000`，绝不多花 1 点总天赋，优先级高于纯几何距离），按同组偏爱大点的标准化英文词缀模板、组合短语与领域词频自动优选等点数小点。
 
 ## v17 新增：武器组 I/II/III 原生圆弧连线 · 隐藏锁跨桥断连修复 · 萬兵之主/女巫獵人默认解锁武器大师能力
 

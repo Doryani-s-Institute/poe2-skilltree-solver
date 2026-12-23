@@ -30,4 +30,17 @@ func TestHeadlessCLISelfTestAndContract(t *testing.T) {
 	if got := resolveNodeToken(lc, "#"+s01); got != s01 {
 		t.Fatalf("expected #%s -> %s, got %s", s01, s01, got)
 	}
+	// Regression: rawNode.IsAttr must deserialize JSON field "attr" (not "isAttribute")
+	attrCnt := 0
+	for _, n := range lc.Raw.Nodes {
+		if n != nil && n.IsAttr {
+			attrCnt++
+		}
+	}
+	if attrCnt < 250 {
+		t.Fatalf("expected >=250 attribute nodes with IsAttr=true (JSON key 'attr'), got %d", attrCnt)
+	}
+	if n7741 := lc.Raw.Nodes["7741"]; n7741 == nil || !n7741.IsAttr {
+		t.Fatalf("expected travel attribute node #7741 to have IsAttr=true")
+	}
 }

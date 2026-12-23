@@ -2545,6 +2545,10 @@
       const allAlloc = new Set();
       for (const x of connTree) if (!rootSet.has(x)) allAlloc.add(x);
       for (const r of mustRemoteOrConnect) if (!rootSet.has(r)) allAlloc.add(r);
+      if (req.keepAllocated && window.Poe2BrowserSolver && typeof window.Poe2BrowserSolver.pruneDeadEndAttrLeaves === "function") {
+        const postProt = new Set([...prefSet, ...mustRemoteOrConnect]);
+        window.Poe2BrowserSolver.pruneDeadEndAttrLeaves(state.tree, state.adj, allAlloc, postProt, rootSet);
+      }
       const connVis = new Set(rootSet);
       const fq = Array.from(rootSet);
       for (let h = 0; h < fq.length; h++) {
@@ -2579,6 +2583,10 @@
 
     const terms = Array.from(extraTerms);
     if (terms.length === 0) return finalize(baseRoot, true);
+
+    if (!customCosts && prefSet.size > 0 && window.Poe2BrowserSolver && typeof window.Poe2BrowserSolver.buildAffinityNodeCosts === "function") {
+      customCosts = window.Poe2BrowserSolver.buildAffinityNodeCosts(state.tree, prefSet);
+    }
 
     const nodeCost = (nid) => (customCosts && customCosts.has(nid) ? customCosts.get(nid) : 1000000);
     const solverOpts = {
@@ -3324,7 +3332,7 @@
         classById: state.classById,
         startNodeSet: state.startNodeSet,
         edgeGeoTie: edgeGeoTieJS,
-        solveCore: (subReq, fb) => solveCoreInBrowser(subReq, null, fb || null),
+        solveCore: (subReq, fb, customCosts) => solveCoreInBrowser(subReq, customCosts || null, fb || null),
         solveMaxJewels: (subReq) => solveMaxJewelsInBrowser(subReq),
       });
     }
@@ -4180,47 +4188,130 @@
     return 52;
   }
 
+  const SPATIAL_CELL = 320;
+
+  function buildSpatialIndexAndRenderCaches(treeData) {
+    const grid = new Map();
+    const insertNode = (nid, n, isAsc) => {
+      if (!n) return;
+      const cx = Math.floor(n.x / SPATIAL_CELL);
+      const cy = Math.floor(n.y / SPATIAL_CELL);
+      const key = `${cx},${cy}`;
+      let bucket = grid.get(key);
+      if (!bucket) {
+        bucket = [];
+        grid.set(key, bucket);
+      }
+      bucket.push({ id: nid, node: n, isAsc });
+    };
+    for (const nid in treeData.nodes) insertNode(nid, treeData.nodes[nid], false);
+    if (treeData.ascNodes) {
+      for (const nid in treeData.ascNodes) insertNode(nid, treeData.ascNodes[nid], true);
+    }
+    state.spatialGrid = grid;
+
+    // Pre-partition main segments by flag (0=std, 1=oracle, 2=condHidden) and precompute arc geometry once!
+    const stdSegs = [];
+    const oracleSegs = [];
+    const condHiddenSegs = [];
+    const arcCache = new WeakMap();
+    const precomputeSeg = (seg, dict) => {
+      if (!seg[2] || seg[2] === 0) return;
+      const a = dict[seg[0]];
+      const b = dict[seg[1]];
+      if (!a || !b) return;
+      const ox = seg[3];
+      const oy = seg[4];
+      const r = Math.hypot(a.x - ox, a.y - oy);
+      const ang1 = Math.atan2(a.y - oy, a.x - ox);
+      const ang2 = Math.atan2(b.y - oy, b.x - ox);
+      let diff = ((ang2 - ang1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      if (Math.abs(Math.abs(diff) - Math.PI) < 0.03) {
+        diff = seg[2] > 0 ? Math.PI : -Math.PI;
+      }
+      arcCache.set(seg, { ox, oy, r, ang1, endAng: ang1 + diff, ccw: diff < 0 });
+    };
+    for (let i = 0; i < treeData.segments.length; i++) {
+      const seg = treeData.segments[i];
+      precomputeSeg(seg, treeData.nodes);
+      if (seg[5] === 1) oracleSegs.push(seg);
+      else if (seg[5] === 2) condHiddenSegs.push(seg);
+      else stdSegs.push(seg);
+    }
+    for (const seg of treeData.ascSegments || []) {
+      precomputeSeg(seg, treeData.ascNodes || {});
+    }
+    state.stdSegs = stdSegs;
+    state.oracleSegs = oracleSegs;
+    state.condHiddenSegs = condHiddenSegs;
+    state.segArcCache = arcCache;
+  }
+
   function hitTestNode(wx, wy) {
     if (!state.tree) return null;
     const pad = Math.max(0, 6 / state.camera.zoom - 12);
+    const maxR = 112 + pad;
     let bestId = null;
     let bestD2 = Infinity;
 
-    const checkDict = (dict, isAscDict) => {
-      for (const nid in dict) {
-        const n = dict[nid];
-        if (isAscDict) {
-          if (!isAscNodeVisibleOnCanvas(nid)) continue;
-        } else {
-          if (n.kind === "start") {
-            if (nid !== currentStartNode()) continue;
-          } else if (!isMainNodeVisibleOnCanvas(nid)) {
-            continue;
-          }
+    const testEntry = (nid, n, isAscDict) => {
+      if (isAscDict) {
+        if (!isAscNodeVisibleOnCanvas(nid)) return;
+      } else {
+        if (n.kind === "start") {
+          if (nid !== currentStartNode()) return;
+        } else if (!isMainNodeVisibleOnCanvas(nid)) {
+          return;
         }
-        const r = nodeWorldRadius(n.kind) + pad;
-        const dx = wx - n.x;
-        const dy = wy - n.y;
-        if (Math.abs(dx) > r || Math.abs(dy) > r) continue;
-        const d2 = dx * dx + dy * dy;
-        if (d2 <= r * r && d2 < bestD2) {
-          bestD2 = d2;
-          bestId = nid;
-        }
+      }
+      const r = nodeWorldRadius(n.kind) + pad;
+      const dx = wx - n.x;
+      const dy = wy - n.y;
+      if (Math.abs(dx) > r || Math.abs(dy) > r) return;
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= r * r && d2 < bestD2) {
+        bestD2 = d2;
+        bestId = nid;
       }
     };
 
-    checkDict(state.tree.nodes, false);
-    if (state.tree.ascNodes) checkDict(state.tree.ascNodes, true);
+    if (state.spatialGrid) {
+      const minCx = Math.floor((wx - maxR) / SPATIAL_CELL);
+      const maxCx = Math.floor((wx + maxR) / SPATIAL_CELL);
+      const minCy = Math.floor((wy - maxR) / SPATIAL_CELL);
+      const maxCy = Math.floor((wy + maxR) / SPATIAL_CELL);
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        for (let cy = minCy; cy <= maxCy; cy++) {
+          const bucket = state.spatialGrid.get(`${cx},${cy}`);
+          if (!bucket) continue;
+          for (let i = 0; i < bucket.length; i++) {
+            const it = bucket[i];
+            testEntry(it.id, it.node, it.isAsc);
+          }
+        }
+      }
+      return bestId;
+    }
+
+    for (const nid in state.tree.nodes) testEntry(nid, state.tree.nodes[nid], false);
+    if (state.tree.ascNodes) {
+      for (const nid in state.tree.ascNodes) testEntry(nid, state.tree.ascNodes[nid], true);
+    }
     return bestId;
   }
 
-  // Exact (ox, oy) arc tracer (supports signed seg[2] for deterministic 180-degree semicircle spirals!)
+  // Exact (ox, oy) arc tracer using precomputed arc geometry (zero per-frame trig/sqrt overhead!)
   function traceSegment(c, seg, dict) {
     const a = dict[seg[0]];
     const b = dict[seg[1]];
     if (!a || !b) return;
     if (seg[2] && seg[2] !== 0) {
+      const cached = state.segArcCache && state.segArcCache.get(seg);
+      if (cached) {
+        c.moveTo(a.x, a.y);
+        c.arc(cached.ox, cached.oy, cached.r, cached.ang1, cached.endAng, cached.ccw);
+        return;
+      }
       const ox = seg[3];
       const oy = seg[4];
       const r = Math.hypot(a.x - ox, a.y - oy);
@@ -4436,12 +4527,16 @@
       return "";
     };
 
-    // 3a. Unallocated standard edges
+    // 3a. Unallocated standard edges (uses pre-partitioned stdSegs / oracleSegs / condHiddenSegs!)
+    const stdSegs = state.stdSegs || mainSegs;
+    const oracleSegs = state.oracleSegs || [];
+    const condSegs = state.condHiddenSegs || [];
+
     targetCtx.lineCap = "round";
     targetCtx.beginPath();
-    for (let i = 0; i < mainSegs.length; i++) {
-      const seg = mainSegs[i];
-      if (seg[5]) continue; // 1 = oracle, 2 = main-tree conditional hidden
+    for (let i = 0; i < stdSegs.length; i++) {
+      const seg = stdSegs[i];
+      if (seg[5]) continue;
       const a = mainNodesDict[seg[0]];
       const b = mainNodesDict[seg[1]];
       if (!a || !b) continue;
@@ -4464,11 +4559,10 @@
     targetCtx.stroke();
 
     // 3a-oracle. Oracle Unseen Path unallocated edges
-    if (showOracle) {
+    if (showOracle && oracleSegs.length > 0) {
       targetCtx.beginPath();
-      for (let i = 0; i < mainSegs.length; i++) {
-        const seg = mainSegs[i];
-        if (seg[5] !== 1) continue;
+      for (let i = 0; i < oracleSegs.length; i++) {
+        const seg = oracleSegs[i];
         const a = mainNodesDict[seg[0]];
         const b = mainNodesDict[seg[1]];
         if (!a || !b) continue;
@@ -4482,12 +4576,11 @@
     }
 
     // 3a-condHidden. Main-Tree & Ascendancy Conditional Hidden Cluster edges (unlocked = bright mystical violet-emerald; locked preview = dashed amethyst)
-    {
+    if (condSegs.length > 0 || ascSegs.length > 0) {
       // Pass 1: Unlocked conditional unallocated edges
       targetCtx.beginPath();
-      for (let i = 0; i < mainSegs.length; i++) {
-        const seg = mainSegs[i];
-        if (seg[5] !== 2) continue;
+      for (let i = 0; i < condSegs.length; i++) {
+        const seg = condSegs[i];
         if (!isMainCondSatisfiedAny(seg[0]) || !isMainCondSatisfiedAny(seg[1])) continue;
         if ((isConnAlloc(seg[0]) && isConnAlloc(seg[1])) || segWeaponSetOwner(seg[0], seg[1])) continue;
         const a = mainNodesDict[seg[0]];
@@ -4504,9 +4597,8 @@
       if (state.flags.previewLockedHidden || hiddenMode) {
         targetCtx.save();
         targetCtx.beginPath();
-        for (let i = 0; i < mainSegs.length; i++) {
-          const seg = mainSegs[i];
-          if (seg[5] !== 2) continue;
+        for (let i = 0; i < condSegs.length; i++) {
+          const seg = condSegs[i];
           if (isMainCondSatisfiedAny(seg[0]) && isMainCondSatisfiedAny(seg[1])) continue;
           const a = mainNodesDict[seg[0]];
           const b = mainNodesDict[seg[1]];
@@ -5843,29 +5935,68 @@
     const clsName = cls ? cls.name[dl] || cls.name.tw : "";
     const ascName = asc ? ` · ${asc[dl] || asc.tw}` : "";
     const fontScale = outW / 1920;
-    octx.fillStyle = "rgba(12, 16, 22, 0.88)";
-    octx.fillRect(28 * fontScale, 24 * fontScale, 620 * fontScale, 78 * fontScale);
-    octx.strokeStyle = "#756549";
-    octx.lineWidth = 2 * fontScale;
-    octx.strokeRect(28 * fontScale, 24 * fontScale, 620 * fontScale, 78 * fontScale);
-
-    octx.fillStyle = "#f4e3c1";
-    octx.font = `bold ${Math.round(24 * fontScale)}px "Segoe UI", "Microsoft YaHei UI", sans-serif`;
-    octx.fillText(`${state.currentPlan.name} · ${clsName}${ascName}`, 46 * fontScale, 56 * fontScale);
     const expWsSum = window.Poe2WeaponSets
       ? window.Poe2WeaponSets.getSummary(state.currentPlan)
-      : { totalEffectivePts: state.currentPlan.allocated.size, mainPts: state.currentPlan.allocated.size, maxSetPts: 0 };
-    const ptsCaption =
-      expWsSum.maxSetPts > 0
-        ? `${expWsSum.totalEffectivePts}/${state.tree.maxPoints} pts (Main ${expWsSum.mainPts} + WS ${expWsSum.maxSetPts})`
-        : `${state.currentPlan.allocated.size}/${state.tree.maxPoints} pts`;
+      : { totalEffectivePts: state.currentPlan.allocated.size, mainPts: state.currentPlan.allocated.size, maxSetPts: 0, s1: 0, s2: 0, s3: 0 };
+    const hasWSLegend = expWsSum.maxSetPts > 0;
+    const titleText = `${state.currentPlan.name} · ${clsName}${ascName}`;
+    const ptsCaption = hasWSLegend
+      ? `${expWsSum.totalEffectivePts}/${state.tree.maxPoints} pts (主樹 ${expWsSum.mainPts} + 武器組 ${expWsSum.maxSetPts})`
+      : `${state.currentPlan.allocated.size}/${state.tree.maxPoints} pts`;
+    const subText = `PoE2 1.0 · ${ptsCaption} · Jewels ${state.currentPlan.activeJewels.size} · iAhri制作,b站:iAhri進軍`;
+
+    const titleFont = `bold ${Math.round(24 * fontScale)}px "Segoe UI", "Microsoft YaHei UI", sans-serif`;
+    const subFont = `${Math.round(17 * fontScale)}px "Segoe UI", "Microsoft YaHei UI", sans-serif`;
+    const legFont = `600 ${Math.round(15 * fontScale)}px "Segoe UI", "Microsoft YaHei UI", sans-serif`;
+
+    octx.font = titleFont;
+    const w1 = octx.measureText(titleText).width;
+    octx.font = subFont;
+    const w2 = octx.measureText(subText).width;
+    const boxX = 28 * fontScale;
+    const boxY = 24 * fontScale;
+    const boxW = Math.min(outW - boxX * 2, Math.max(540 * fontScale, Math.max(w1, w2) + 44 * fontScale));
+    const boxH = (hasWSLegend ? 110 : 80) * fontScale;
+
+    octx.save();
+    octx.fillStyle = "rgba(12, 16, 22, 0.90)";
+    octx.strokeStyle = "#756549";
+    octx.lineWidth = 2 * fontScale;
+    octx.beginPath();
+    if (typeof octx.roundRect === "function") {
+      octx.roundRect(boxX, boxY, boxW, boxH, 10 * fontScale);
+    } else {
+      octx.rect(boxX, boxY, boxW, boxH);
+    }
+    octx.fill();
+    octx.stroke();
+
+    octx.fillStyle = "#f4e3c1";
+    octx.font = titleFont;
+    octx.fillText(titleText, boxX + 20 * fontScale, boxY + 34 * fontScale);
     octx.fillStyle = "#e9be5f";
-    octx.font = `${Math.round(17 * fontScale)}px "Segoe UI", "Microsoft YaHei UI", sans-serif`;
-    octx.fillText(
-      `PoE2 1.0 · ${ptsCaption} · Jewels ${state.currentPlan.activeJewels.size} · iAhri制作,b站:iAhri進軍`,
-      46 * fontScale,
-      84 * fontScale
-    );
+    octx.font = subFont;
+    octx.fillText(subText, boxX + 20 * fontScale, boxY + 62 * fontScale);
+
+    if (hasWSLegend && window.Poe2WeaponSets) {
+      const legendItems = [{ color: ALLOC_GOLD, label: `主樹 ${expWsSum.mainPts}` }];
+      if (expWsSum.s1 > 0) legendItems.push({ color: window.Poe2WeaponSets.SET_META["1"].color, label: `武器組 I ${expWsSum.s1}` });
+      if (expWsSum.s2 > 0) legendItems.push({ color: window.Poe2WeaponSets.SET_META["2"].color, label: `武器組 II ${expWsSum.s2}` });
+      if (expWsSum.s3 > 0) legendItems.push({ color: window.Poe2WeaponSets.SET_META["3"].color, label: `武器組 III ${expWsSum.s3}` });
+      octx.font = legFont;
+      let lx = boxX + 22 * fontScale;
+      const ly = boxY + 90 * fontScale;
+      for (const item of legendItems) {
+        octx.fillStyle = item.color;
+        octx.beginPath();
+        octx.arc(lx + 5 * fontScale, ly - 5 * fontScale, 5.5 * fontScale, 0, Math.PI * 2);
+        octx.fill();
+        octx.fillStyle = "#e2e8f0";
+        octx.fillText(item.label, lx + 16 * fontScale, ly);
+        lx += octx.measureText(item.label).width + 34 * fontScale;
+      }
+    }
+    octx.restore();
 
     const dataUrl = off.toDataURL("image/png");
     try {
@@ -6579,11 +6710,52 @@
         "2": ((state.currentPlan.weaponSets && state.currentPlan.weaponSets["2"]) || []).slice(),
         "3": caps.maxSets >= 3 ? ((state.currentPlan.weaponSets && state.currentPlan.weaponSets["3"]) || []).slice() : [],
       };
+      // Smart KeepAllocated: if the current tree has NO unstarred manual major nodes (notable/keystone/jewel)
+      // beyond preferred/weaponSetPreferred/requiredSockets, run a clean global replan so removing stars or
+      // tweaking weapon sets never leaves stale dead-end +5 Attribute stubs or outdated travel branches behind.
+      let effectiveKeepAllocated = isMaxJewels ? false : !!keepAllocated;
+      if (effectiveKeepAllocated) {
+        const allPrefSet = new Set([
+          ...prefArr,
+          ...wspClean["1"],
+          ...wspClean["2"],
+          ...wspClean["3"],
+          ...(remInputs.requiredSockets || []),
+          ...state.currentPlan.remoteOrigins,
+        ]);
+        let hasUnstarredMajor = false;
+        const checkMajor = (id) => {
+          if (allPrefSet.has(id)) return false;
+          const nd = state.tree.nodes[id];
+          return !!(nd && (nd.kind === "notable" || nd.kind === "keystone" || nd.kind === "jewel"));
+        };
+        for (const a of state.currentPlan.allocated) {
+          if (checkMajor(a)) {
+            hasUnstarredMajor = true;
+            break;
+          }
+        }
+        if (!hasUnstarredMajor) {
+          for (const k of ["1", "2", "3"]) {
+            for (const wid of wsClean[k]) {
+              if (checkMajor(wid)) {
+                hasUnstarredMajor = true;
+                break;
+              }
+            }
+            if (hasUnstarredMajor) break;
+          }
+        }
+        if (!hasUnstarredMajor) {
+          effectiveKeepAllocated = false;
+        }
+      }
+
       const hasWsTargets =
         wspClean["1"].length > 0 ||
         wspClean["2"].length > 0 ||
         wspClean["3"].length > 0 ||
-        (!!keepAllocated && !isMaxJewels && (wsClean["1"].length > 0 || wsClean["2"].length > 0 || wsClean["3"].length > 0));
+        (effectiveKeepAllocated && !isMaxJewels && (wsClean["1"].length > 0 || wsClean["2"].length > 0 || wsClean["3"].length > 0));
 
       let variation = 0;
       if (isMaxJewels) {
@@ -6604,7 +6776,7 @@
         classId: state.currentPlan.classId,
         extraStartNodes: getActiveExtraStartClasses().map((c) => c.startNode),
         allowOracle: isOracleActive(),
-        keepAllocated: isMaxJewels ? false : !!keepAllocated,
+        keepAllocated: effectiveKeepAllocated,
         allocated: Array.from(state.currentPlan.allocated).filter((x) => !state.currentPlan.remoteOrigins.has(x)),
         preferred: prefArr,
         weaponSets: hasWsTargets ? wsClean : undefined,
@@ -6650,7 +6822,7 @@
             "2": Array.isArray(res.weaponSets["2"]) ? res.weaponSets["2"].slice() : [],
             "3": Array.isArray(res.weaponSets["3"]) ? res.weaponSets["3"].slice() : [],
           };
-        } else if (!keepAllocated && window.Poe2WeaponSets) {
+        } else if (!effectiveKeepAllocated && window.Poe2WeaponSets) {
           // Replanning strictly from preferred with zero weapon-set targets: clear stale non-preferred weapon-set allocations
           state.currentPlan.weaponSets = { "1": [], "2": [], "3": [] };
         }
@@ -6699,7 +6871,7 @@
         }
       } else {
         state.gainedJewelHighlightSet.clear();
-        if (!keepAllocated || res.addedPoints > 0 || changed) {
+        if (!effectiveKeepAllocated || res.addedPoints > 0 || changed) {
           pushUndo();
           state.currentPlan.allocated = new Set(resArr);
           state.currentPlan.remoteOrigins = new Set(res.remoteAllocated || []);
@@ -6714,7 +6886,7 @@
             const wsDetail = `主树 ${res.totalPoints} 点 + 組I ${w1}/${caps.budget} · 組II ${w2}/${caps.budget}${caps.maxSets >= 3 ? ` · 組III ${w3}/${caps.budget}` : ""}`;
             showToast(`已联合规划主干与武器组最优路线：总生效 ${res.effectivePoints || res.totalPoints} 点（${wsDetail}）！Ctrl+Z 可撤销。`);
           } else {
-            showToast(keepAllocated ? d.genToastFmt(res.addedPoints, res.totalPoints) : d.replanToastFmt(res.totalPoints));
+            showToast(effectiveKeepAllocated ? d.genToastFmt(res.addedPoints, res.totalPoints) : d.replanToastFmt(res.totalPoints));
           }
         } else {
           showToast(d.allPrefCovered);
@@ -10791,6 +10963,9 @@
         return;
       }
       if (e.key === "Escape") {
+        if (state.solving) {
+          Backend.cancelSolve();
+        }
         closeAllPopovers();
         closeJewelPopover();
         closeModal();
@@ -10920,6 +11095,7 @@
       if (!state.ascSegsByBase.has(baseId)) state.ascSegsByBase.set(baseId, []);
       state.ascSegsByBase.get(baseId).push(seg);
     }
+    buildSpatialIndexAndRenderCaches(treeData);
 
     const boot = await Backend.bootstrap();
     if (boot.preferences) Object.assign(state.prefs, boot.preferences);

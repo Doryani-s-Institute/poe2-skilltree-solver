@@ -70,7 +70,7 @@ func (a *AppService) Bootstrap(ctx context.Context) (*BootstrapResponse, error) 
 		Plans:       plans,
 		Preferences: prefs,
 		DataDir:     a.store.RootDir(),
-		AppVersion:  "17.0.0",
+		AppVersion:  "19.0.0",
 	}, nil
 }
 
