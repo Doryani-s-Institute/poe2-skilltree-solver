@@ -3,8 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PoE2 1.0 角色天赋最优路线求解器 v17</title>
+  <title>PoE2 1.0 角色天赋最优路线求解器 v20</title>
   <link rel="icon" href="data:,">
+  <script>
+    (function () {
+      var isWeb = !(typeof window.mygo !== "undefined" && typeof window.mygo.call === "function");
+      var root = document.documentElement;
+      root.setAttribute("data-runtime", isWeb ? "web" : "desktop");
+      if (isWeb) {
+        var mode = "auto";
+        try {
+          var saved = JSON.parse(localStorage.getItem("poe2_ps_prefs_v2") || localStorage.getItem("poe2_ps_prefs") || "{}");
+          if (saved && saved.uiScale) mode = String(saved.uiScale);
+        } catch (_) {}
+        var s = 0.92;
+        if (mode !== "auto") {
+          var p = parseFloat(mode);
+          if (isFinite(p) && p >= 0.65 && p <= 1.25) s = p;
+        } else {
+          var rx = Math.max(0.4, (window.innerWidth || 1920) / 1920);
+          var ry = Math.max(0.4, (window.innerHeight || 960) / 960);
+          s = Math.max(0.72, Math.min(1.12, 0.92 * Math.pow(Math.min(rx, ry), 0.54)));
+        }
+        root.style.setProperty("--web-ui-scale", s.toFixed(3));
+      }
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -664,6 +688,16 @@
               <button type="button" data-theme-val="system" class="seg-opt">跟随系统</button>
             </div>
           </div>
+          <div class="setting-row" id="rowSetUiScale">
+            <label id="lblSetUiScale">界面缩放（网页版上/左/右 UI）</label>
+            <select id="selUiScale" class="setting-select">
+              <option value="auto">自动随网页大小缩放（默认）</option>
+              <option value="0.76">极紧凑 (76%)</option>
+              <option value="0.84">紧凑 (84%)</option>
+              <option value="0.92">适中 (92%)</option>
+              <option value="1.00">标准 (100%)</option>
+            </select>
+          </div>
           <div class="setting-row">
             <label id="lblSetShowBg">显示中心轮盘与扇区辐射线</label>
             <input type="checkbox" id="chkShowBg" class="setting-switch" checked>
@@ -702,7 +736,7 @@
         <div class="settings-group">
           <div class="settings-group-title" id="lblSetAbout">关于与 1.0 数据校验</div>
           <div class="about-box">
-            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v19.0.0</span></div>
+            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v20.0.0</span></div>
             <div class="muted-small" id="lblAboutDesc">基于流放之路2 1.0.0c（瓦爾克拉斯征服者 / Conquerors of Wraeclast）正式版最新角色天赋数据构建：主树 4,476 节点、连通珠宝孔 60 个（S01–S60）、基石天赋 38 个、已按 1.0.0c 补丁移除宏偉巨劍（#58815⇄#37084）跳点漏洞连线、完整支持全图合法跳点机制（虛實交織 805 中圈、道路探求者 / 人格分裂跨职业第二起点、從無到有、受控的蛻變 8 环）、条件与隐藏天赋全量收录、可涂油核心天赋 960 个、已开放升华岛 27 座；范围珠宝半径已按 1.0 补丁全局 -30% 与 PoB2 世界坐标 ×1.2 精确校准。</div>
             <div class="about-actions">
               <button type="button" id="btnSettingsOpenDir" class="ctrl-btn small">打开本地数据目录</button>

@@ -1,4 +1,4 @@
-# PoE2 1.0 角色天赋最优路线求解器 (v19)
+# PoE2 1.0 角色天赋最优路线求解器 (v20)
 
 > 🌐 **在线网页版（浏览器即开即用，无需下载）**：https://doryani-s-institute.github.io/poe2-skilltree-solver
 
@@ -7,11 +7,19 @@
 ## 产物入口
 
 - **在线网页版（GitHub Pages 实时最新版，无需下载）**：https://doryani-s-institute.github.io/poe2-skilltree-solver
-- **v19 免安装桌面版（单文件原生窗口，推荐）**：`poe2-passive-solver_v19.exe`
-  - 基于 `github.com/egoist/mygo` + WebView2 打包，内置 Go 多核精确 Steiner 树与多武器组联合路线求解引擎。
-- **v19 离线单文件网页版**：`poe2-passive-solver_v19.html`
+- **v20 离线单文件网页版**：`poe2-passive-solver_v20.html`
   - 内联全量 1.0 正式版三语角色天赋数据、4 个独立模块化前端引擎（`solver_browser.js` / `pob_codec.js` / `weapon_sets.js` / `nearby_notables.js`）与 4 张官方 WebP 雪碧图，无需任何后端服务即可离线双击运行（浏览器端同样内置完整的多武器组联合 Steiner 求解器）。
-- **历史基线保留**：`poe2-passive-solver_v18.html`、`poe2-passive-solver_v17.exe`、`poe2-passive-solver_v17.html` …（按版本规范独立保留）。
+- **v19 免安装桌面版（单文件原生窗口）**：`poe2-passive-solver_v19.exe`
+  - 基于 `github.com/egoist/mygo` + WebView2 打包，内置 Go 多核精确 Steiner 树与多武器组联合路线求解引擎。
+- **历史基线保留**：`poe2-passive-solver_v19.html`、`poe2-passive-solver_v18.html`、`poe2-passive-solver_v17.exe`、`poe2-passive-solver_v17.html` …（按版本规范独立保留）。
+
+## v20 新增：网页版上/左/右 UI 全面紧凑化与随浏览器视口自适应动态缩放
+
+1. **网页版顶部、左侧与右侧 UI 全面紧凑化（大幅释放中央天赋树画布空间）**
+   - 针对浏览器环境（`data-runtime="web"`）全面收紧顶部三栏（快照/职业功能栏、方案头栏、求解与武器组工具栏，隐藏占高冗余提示行）、左侧方案库与 7 个浮动排行抽屉、右侧天赋详情栏及底栏的基础尺寸与内边距，显著减少 UI 遮挡与多行折行。
+2. **随网页窗口大小连续平滑自适应缩放（`--web-ui-scale` + `ResizeObserver` 零延迟画布联动）**
+   - 首屏渲染前与窗口缩放时按当前浏览器视口宽高连续计算 UI 缩放系数（覆盖 `1024×600` 分屏小窗、`1366×700` 笔记本、`1536×775` 1080p@125% 系统缩放、`1920×960` 标准全屏至 `2560×1360` 2K/4K 大屏），在 `1536×775`（1080p@125% 缩放）下较 v19 释放约 **+48% 中央天赋树可视面积**；
+   - 缩放仅作用于周边 UI 面板，中央 `#treeCanvas` 始终保持 `1:1` 原生 `devicePixelRatio` 高清渲染与零偏差鼠标命中，「设置 → 外观」同时提供 `自动随网页大小缩放（默认） / 76% / 84% / 92% / 100%` 手动档位。
 
 ## v19 新增：Go 求解器提速 2×–7×（堆分配 -82%）、685× 指针命中加速、CLI 属性导出修复与窄屏/PNG 导出优化
 

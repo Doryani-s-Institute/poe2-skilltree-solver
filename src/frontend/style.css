@@ -3166,32 +3166,400 @@ html[data-theme="dark"] .ws-opt.ws-3.active { color: #bfdbfe; }
   color: var(--text-muted);
 }
 
-/* ==================== v19: Responsive Compact Layout for Narrow Viewports ==================== */
+/* ==================== v19: Responsive Compact Layout for Narrow Viewports (Desktop Fallback) ==================== */
 @media (max-width: 1280px) {
-  .plan-sidebar {
+  html:not([data-runtime="web"]) .plan-sidebar {
     width: 192px;
     min-width: 192px;
     padding: 10px 8px;
   }
-  .inspector-panel {
+  html:not([data-runtime="web"]) .inspector-panel {
     width: 268px;
     min-width: 268px;
   }
-  .top-bar {
+  html:not([data-runtime="web"]) .top-bar {
     padding: 5px 10px;
   }
 }
 
 @media (max-width: 1024px) {
-  .plan-sidebar {
+  html:not([data-runtime="web"]) .plan-sidebar {
     width: 168px;
     min-width: 168px;
   }
-  .inspector-panel {
+  html:not([data-runtime="web"]) .inspector-panel {
     width: 242px;
     min-width: 242px;
   }
   .generation-hint {
     display: none;
   }
+}
+
+/* ==================== v20: Web Mode Compact Top / Left / Right UI & Continuous Viewport Scaling ==================== */
+html[data-runtime="desktop"] #rowSetUiScale {
+  display: none;
+}
+
+html[data-runtime="web"] {
+  --web-ui-scale: 0.92;
+}
+
+/* Apply continuous viewport-driven scale exclusively to UI chrome (never to #treeViewport/#treeCanvas) */
+html[data-runtime="web"] .top-bar,
+html[data-runtime="web"] .plan-header,
+html[data-runtime="web"] .toolbar-row,
+html[data-runtime="web"] .plan-sidebar,
+html[data-runtime="web"] .inspector-panel,
+html[data-runtime="web"] .status-bar,
+html[data-runtime="web"] .left-showcase-stack,
+html[data-runtime="web"] .canvas-float,
+html[data-runtime="web"] .canvas-hint-pill {
+  zoom: var(--web-ui-scale, 0.92);
+}
+
+/* 1. Compact Top Bars (.top-bar + .plan-header + .toolbar-row) */
+html[data-runtime="web"] .top-bar {
+  min-height: 38px;
+  padding: 4px 10px;
+  row-gap: 4px;
+  column-gap: 6px;
+}
+html[data-runtime="web"] .top-bar-left,
+html[data-runtime="web"] .top-bar-right {
+  gap: 4px;
+}
+html[data-runtime="web"] .snapshot-select {
+  height: 28px;
+  padding: 0 9px;
+  gap: 5px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+html[data-runtime="web"] .class-select-btn,
+html[data-runtime="web"] .asc-select-btn {
+  height: 27px;
+  padding: 0 9px;
+  gap: 5px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+html[data-runtime="web"] .legion-top-btn,
+html[data-runtime="web"] .atd-top-btn,
+html[data-runtime="web"] .tl-top-btn,
+html[data-runtime="web"] .cm-top-btn,
+html[data-runtime="web"] .fn-top-btn,
+html[data-runtime="web"] .anoint-top-btn,
+html[data-runtime="web"] .hidden-top-btn,
+html[data-runtime="web"] .nearby-top-btn,
+html[data-runtime="web"] .oracle-pill,
+html[data-runtime="web"] .asc-jump-btn {
+  height: 27px;
+  padding: 0 8px;
+  gap: 4px;
+  font-size: 11.8px;
+  border-radius: 6px;
+}
+html[data-runtime="web"] .fn-pill-switch {
+  min-width: 21px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+}
+html[data-runtime="web"] .top-chip-btn {
+  height: 27px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+html[data-runtime="web"] .icon-btn {
+  width: 27px;
+  height: 27px;
+  border-radius: 6px;
+}
+html[data-runtime="web"] .icon-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+html[data-runtime="web"] .plan-header {
+  position: relative;
+  z-index: 35;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px;
+}
+html[data-runtime="web"] .current-plan-title {
+  font-size: 12.5px;
+}
+html[data-runtime="web"] .dirty-badge {
+  font-size: 10.5px;
+  padding: 1px 6px;
+}
+html[data-runtime="web"] .owned-sockets-bar {
+  margin: 0 8px;
+  gap: 4px;
+}
+html[data-runtime="web"] .owned-sockets-label,
+html[data-runtime="web"] .owned-socket-chip,
+html[data-runtime="web"] .owned-anoint-chip {
+  height: 21px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+html[data-runtime="web"] .plan-header-actions {
+  gap: 5px;
+}
+
+html[data-runtime="web"] .toolbar-row {
+  position: relative;
+  z-index: 30;
+  padding: 4px 10px;
+  row-gap: 4px;
+  column-gap: 8px;
+}
+html[data-runtime="web"] .generation-hint {
+  display: none;
+}
+html[data-runtime="web"] .generation-actions {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+html[data-runtime="web"] .ctrl-btn {
+  height: 25px;
+  padding: 0 9px;
+  font-size: 11.8px;
+  border-radius: 5px;
+}
+html[data-runtime="web"] .ctrl-btn.small {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 11.2px;
+}
+html[data-runtime="web"] .ctrl-btn.icon-sq {
+  width: 25px;
+  padding: 0;
+}
+html[data-runtime="web"] .gen-mode-bar {
+  height: 25px;
+}
+html[data-runtime="web"] .gen-mode-opt {
+  height: 21px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+html[data-runtime="web"] .gen-budget-select {
+  height: 25px;
+  padding: 0 6px;
+  font-size: 11.5px;
+}
+html[data-runtime="web"] .weapon-set-bar {
+  padding: 1px 3px;
+  margin-left: 2px;
+  border-radius: 6px;
+}
+html[data-runtime="web"] .ws-opt {
+  padding: 2px 6px;
+  font-size: 11px;
+}
+html[data-runtime="web"] .ws-budget-pill {
+  padding: 1px 5px;
+  font-size: 10.5px;
+}
+html[data-runtime="web"] .search-filter-group {
+  gap: 6px;
+}
+html[data-runtime="web"] .search-box {
+  width: 204px;
+  height: 25px;
+  padding: 0 22px 0 25px;
+  border-radius: 5px;
+}
+html[data-runtime="web"] .search-icon {
+  left: 7px;
+  width: 13px;
+  height: 13px;
+}
+html[data-runtime="web"] .search-box input {
+  font-size: 11.8px;
+}
+
+/* 2. Compact Left Plan Sidebar & Left Floating Showcase Drawers */
+html[data-runtime="web"] .plan-sidebar {
+  width: 184px;
+  min-width: 184px;
+  padding: 9px 8px 8px;
+  gap: 7px;
+}
+html[data-runtime="web"] .sidebar-title {
+  font-size: 13px;
+}
+html[data-runtime="web"] .sidebar-actions {
+  gap: 6px;
+}
+html[data-runtime="web"] .plan-list {
+  gap: 5px;
+}
+html[data-runtime="web"] .plan-card {
+  padding: 7px 9px;
+  border-radius: 6px;
+}
+html[data-runtime="web"] .plan-card-top {
+  margin-bottom: 3px;
+}
+html[data-runtime="web"] .plan-card-name {
+  font-size: 12px;
+}
+html[data-runtime="web"] .plan-card-class {
+  font-size: 10.5px;
+}
+html[data-runtime="web"] .plan-card-meta {
+  font-size: 11px;
+}
+
+html[data-runtime="web"] .left-showcase-stack {
+  top: 10px;
+  bottom: 38px;
+  left: 44px;
+  gap: 6px;
+  max-width: calc(100% - 54px);
+  max-height: none;
+}
+html[data-runtime="web"] .legion-drawer {
+  width: 312px;
+}
+html[data-runtime="web"] .cm-drawer {
+  width: 324px;
+}
+html[data-runtime="web"] .anoint-drawer {
+  width: 336px;
+}
+html[data-runtime="web"] .hidden-drawer {
+  width: 346px;
+}
+html[data-runtime="web"] .hidden-passive-list {
+  max-height: none;
+}
+html[data-runtime="web"] .legion-drawer-head {
+  padding: 7px 9px 6px;
+}
+html[data-runtime="web"] .legion-drawer-badge {
+  font-size: 12px;
+}
+html[data-runtime="web"] .legion-drawer-tip {
+  padding: 5px 9px;
+  font-size: 11px;
+}
+html[data-runtime="web"] .legion-row {
+  padding: 5px 7px;
+}
+html[data-runtime="web"] .legion-ks-names {
+  font-size: 11.8px;
+}
+
+/* 3. Compact Right Inspector Panel */
+html[data-runtime="web"] .inspector-panel {
+  width: 264px;
+  min-width: 264px;
+  padding: 9px 10px 7px;
+  gap: 7px;
+}
+html[data-runtime="web"] .inspector-title {
+  font-size: 13px;
+}
+html[data-runtime="web"] .point-counter {
+  font-size: 12px;
+}
+html[data-runtime="web"] .asc-counter {
+  font-size: 11px;
+  padding: 1px 5px;
+}
+html[data-runtime="web"] .attr-summary-bar {
+  gap: 4px;
+}
+html[data-runtime="web"] .attr-chip {
+  padding: 3px 3px;
+  font-size: 10.5px;
+}
+html[data-runtime="web"] .attr-chip b {
+  font-size: 12px;
+}
+html[data-runtime="web"] .seg-tab {
+  height: 23px;
+  font-size: 11.8px;
+}
+html[data-runtime="web"] .effect-row {
+  padding: 6px 3px;
+  font-size: 11.8px;
+}
+html[data-runtime="web"] .picked-group-hdr {
+  font-size: 11px;
+  padding: 6px 2px 3px;
+}
+html[data-runtime="web"] .picked-item {
+  padding: 5px 5px;
+}
+html[data-runtime="web"] .picked-item-name {
+  font-size: 11.8px;
+}
+html[data-runtime="web"] .picked-item-sub {
+  font-size: 10.5px;
+}
+
+/* 4. Compact Canvas Corner Controls & Bottom Status Bar */
+html[data-runtime="web"] .canvas-float.top-left {
+  top: 10px;
+  left: 10px;
+}
+html[data-runtime="web"] .canvas-float.top-right {
+  top: 10px;
+  right: 10px;
+}
+html[data-runtime="web"] .canvas-float.bottom-right {
+  bottom: 10px;
+  right: 10px;
+}
+html[data-runtime="web"] .float-sq-btn {
+  width: 27px;
+  height: 27px;
+  font-size: 14px;
+}
+html[data-runtime="web"] .float-share-btn {
+  width: 32px;
+  height: 32px;
+}
+html[data-runtime="web"] .float-share-btn svg {
+  width: 16px;
+  height: 16px;
+}
+html[data-runtime="web"] .canvas-hint-pill {
+  left: 10px;
+  bottom: 10px;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+html[data-runtime="web"] .status-bar {
+  height: 25px;
+  min-height: 25px;
+  padding: 0 10px;
+  font-size: 11.2px;
+}
+html[data-runtime="web"] .author-signature {
+  font-size: 11px;
+}
+
+/* Keep hover card & jewel popover unzoomed for exact viewport pixel math, slightly refined */
+html[data-runtime="web"] .hover-card {
+  max-width: 328px;
+  padding: 8px 10px;
+}
+html[data-runtime="web"] .hc-title {
+  font-size: 13px;
+}
+html[data-runtime="web"] .hc-stats {
+  font-size: 11.8px;
+}
+html[data-runtime="web"] .jewel-popover {
+  width: 292px;
+  padding: 8px 10px;
+  gap: 6px;
 }

@@ -55,6 +55,7 @@ type Plan struct {
 type Preferences struct {
 	Language             string  `json:"language"`             // "zh-poe2" (简体界面+繁体专名), "zh-CN", "zh-TW", "bilingual", "en"
 	Theme                string  `json:"theme"`                // "dark", "light", "system"
+	UIScale              string  `json:"uiScale,omitempty"`    // "auto" (viewport-adaptive) or explicit factor ("0.76".."1.00")
 	ShowBackground       bool    `json:"showBackground"`       // show center wheel & sector guides
 	BackgroundBrightness float64 `json:"backgroundBrightness"` // 0.0 - 1.0
 	UnselectedBrightness float64 `json:"unselectedBrightness"` // 0.1 - 1.0
@@ -68,6 +69,7 @@ func DefaultPreferences() Preferences {
 	return Preferences{
 		Language:             "zh-poe2",
 		Theme:                "dark",
+		UIScale:              "auto",
 		ShowBackground:       true,
 		BackgroundBrightness: 0.58,
 		UnselectedBrightness: 0.85,

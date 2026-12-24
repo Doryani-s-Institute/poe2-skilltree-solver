@@ -3,8 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PoE2 1.0 角色天赋最优路线求解器 v17</title>
+  <title>PoE2 1.0 角色天赋最优路线求解器 v20</title>
   <link rel="icon" href="data:,">
+  <script>
+    (function () {
+      var isWeb = !(typeof window.mygo !== "undefined" && typeof window.mygo.call === "function");
+      var root = document.documentElement;
+      root.setAttribute("data-runtime", isWeb ? "web" : "desktop");
+      if (isWeb) {
+        var mode = "auto";
+        try {
+          var saved = JSON.parse(localStorage.getItem("poe2_ps_prefs_v2") || localStorage.getItem("poe2_ps_prefs") || "{}");
+          if (saved && saved.uiScale) mode = String(saved.uiScale);
+        } catch (_) {}
+        var s = 0.92;
+        if (mode !== "auto") {
+          var p = parseFloat(mode);
+          if (isFinite(p) && p >= 0.65 && p <= 1.25) s = p;
+        } else {
+          var rx = Math.max(0.4, (window.innerWidth || 1920) / 1920);
+          var ry = Math.max(0.4, (window.innerHeight || 960) / 960);
+          s = Math.max(0.72, Math.min(1.12, 0.92 * Math.pow(Math.min(rx, ry), 0.54)));
+        }
+        root.style.setProperty("--web-ui-scale", s.toFixed(3));
+      }
+    })();
+  </script>
   <style>
 :root,
 html[data-theme="dark"] {
@@ -3174,34 +3198,402 @@ html[data-theme="dark"] .ws-opt.ws-3.active { color: #bfdbfe; }
   color: var(--text-muted);
 }
 
-/* ==================== v19: Responsive Compact Layout for Narrow Viewports ==================== */
+/* ==================== v19: Responsive Compact Layout for Narrow Viewports (Desktop Fallback) ==================== */
 @media (max-width: 1280px) {
-  .plan-sidebar {
+  html:not([data-runtime="web"]) .plan-sidebar {
     width: 192px;
     min-width: 192px;
     padding: 10px 8px;
   }
-  .inspector-panel {
+  html:not([data-runtime="web"]) .inspector-panel {
     width: 268px;
     min-width: 268px;
   }
-  .top-bar {
+  html:not([data-runtime="web"]) .top-bar {
     padding: 5px 10px;
   }
 }
 
 @media (max-width: 1024px) {
-  .plan-sidebar {
+  html:not([data-runtime="web"]) .plan-sidebar {
     width: 168px;
     min-width: 168px;
   }
-  .inspector-panel {
+  html:not([data-runtime="web"]) .inspector-panel {
     width: 242px;
     min-width: 242px;
   }
   .generation-hint {
     display: none;
   }
+}
+
+/* ==================== v20: Web Mode Compact Top / Left / Right UI & Continuous Viewport Scaling ==================== */
+html[data-runtime="desktop"] #rowSetUiScale {
+  display: none;
+}
+
+html[data-runtime="web"] {
+  --web-ui-scale: 0.92;
+}
+
+/* Apply continuous viewport-driven scale exclusively to UI chrome (never to #treeViewport/#treeCanvas) */
+html[data-runtime="web"] .top-bar,
+html[data-runtime="web"] .plan-header,
+html[data-runtime="web"] .toolbar-row,
+html[data-runtime="web"] .plan-sidebar,
+html[data-runtime="web"] .inspector-panel,
+html[data-runtime="web"] .status-bar,
+html[data-runtime="web"] .left-showcase-stack,
+html[data-runtime="web"] .canvas-float,
+html[data-runtime="web"] .canvas-hint-pill {
+  zoom: var(--web-ui-scale, 0.92);
+}
+
+/* 1. Compact Top Bars (.top-bar + .plan-header + .toolbar-row) */
+html[data-runtime="web"] .top-bar {
+  min-height: 38px;
+  padding: 4px 10px;
+  row-gap: 4px;
+  column-gap: 6px;
+}
+html[data-runtime="web"] .top-bar-left,
+html[data-runtime="web"] .top-bar-right {
+  gap: 4px;
+}
+html[data-runtime="web"] .snapshot-select {
+  height: 28px;
+  padding: 0 9px;
+  gap: 5px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+html[data-runtime="web"] .class-select-btn,
+html[data-runtime="web"] .asc-select-btn {
+  height: 27px;
+  padding: 0 9px;
+  gap: 5px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+html[data-runtime="web"] .legion-top-btn,
+html[data-runtime="web"] .atd-top-btn,
+html[data-runtime="web"] .tl-top-btn,
+html[data-runtime="web"] .cm-top-btn,
+html[data-runtime="web"] .fn-top-btn,
+html[data-runtime="web"] .anoint-top-btn,
+html[data-runtime="web"] .hidden-top-btn,
+html[data-runtime="web"] .nearby-top-btn,
+html[data-runtime="web"] .oracle-pill,
+html[data-runtime="web"] .asc-jump-btn {
+  height: 27px;
+  padding: 0 8px;
+  gap: 4px;
+  font-size: 11.8px;
+  border-radius: 6px;
+}
+html[data-runtime="web"] .fn-pill-switch {
+  min-width: 21px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+}
+html[data-runtime="web"] .top-chip-btn {
+  height: 27px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+html[data-runtime="web"] .icon-btn {
+  width: 27px;
+  height: 27px;
+  border-radius: 6px;
+}
+html[data-runtime="web"] .icon-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+html[data-runtime="web"] .plan-header {
+  position: relative;
+  z-index: 35;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px;
+}
+html[data-runtime="web"] .current-plan-title {
+  font-size: 12.5px;
+}
+html[data-runtime="web"] .dirty-badge {
+  font-size: 10.5px;
+  padding: 1px 6px;
+}
+html[data-runtime="web"] .owned-sockets-bar {
+  margin: 0 8px;
+  gap: 4px;
+}
+html[data-runtime="web"] .owned-sockets-label,
+html[data-runtime="web"] .owned-socket-chip,
+html[data-runtime="web"] .owned-anoint-chip {
+  height: 21px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+html[data-runtime="web"] .plan-header-actions {
+  gap: 5px;
+}
+
+html[data-runtime="web"] .toolbar-row {
+  position: relative;
+  z-index: 30;
+  padding: 4px 10px;
+  row-gap: 4px;
+  column-gap: 8px;
+}
+html[data-runtime="web"] .generation-hint {
+  display: none;
+}
+html[data-runtime="web"] .generation-actions {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+html[data-runtime="web"] .ctrl-btn {
+  height: 25px;
+  padding: 0 9px;
+  font-size: 11.8px;
+  border-radius: 5px;
+}
+html[data-runtime="web"] .ctrl-btn.small {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 11.2px;
+}
+html[data-runtime="web"] .ctrl-btn.icon-sq {
+  width: 25px;
+  padding: 0;
+}
+html[data-runtime="web"] .gen-mode-bar {
+  height: 25px;
+}
+html[data-runtime="web"] .gen-mode-opt {
+  height: 21px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+html[data-runtime="web"] .gen-budget-select {
+  height: 25px;
+  padding: 0 6px;
+  font-size: 11.5px;
+}
+html[data-runtime="web"] .weapon-set-bar {
+  padding: 1px 3px;
+  margin-left: 2px;
+  border-radius: 6px;
+}
+html[data-runtime="web"] .ws-opt {
+  padding: 2px 6px;
+  font-size: 11px;
+}
+html[data-runtime="web"] .ws-budget-pill {
+  padding: 1px 5px;
+  font-size: 10.5px;
+}
+html[data-runtime="web"] .search-filter-group {
+  gap: 6px;
+}
+html[data-runtime="web"] .search-box {
+  width: 204px;
+  height: 25px;
+  padding: 0 22px 0 25px;
+  border-radius: 5px;
+}
+html[data-runtime="web"] .search-icon {
+  left: 7px;
+  width: 13px;
+  height: 13px;
+}
+html[data-runtime="web"] .search-box input {
+  font-size: 11.8px;
+}
+
+/* 2. Compact Left Plan Sidebar & Left Floating Showcase Drawers */
+html[data-runtime="web"] .plan-sidebar {
+  width: 184px;
+  min-width: 184px;
+  padding: 9px 8px 8px;
+  gap: 7px;
+}
+html[data-runtime="web"] .sidebar-title {
+  font-size: 13px;
+}
+html[data-runtime="web"] .sidebar-actions {
+  gap: 6px;
+}
+html[data-runtime="web"] .plan-list {
+  gap: 5px;
+}
+html[data-runtime="web"] .plan-card {
+  padding: 7px 9px;
+  border-radius: 6px;
+}
+html[data-runtime="web"] .plan-card-top {
+  margin-bottom: 3px;
+}
+html[data-runtime="web"] .plan-card-name {
+  font-size: 12px;
+}
+html[data-runtime="web"] .plan-card-class {
+  font-size: 10.5px;
+}
+html[data-runtime="web"] .plan-card-meta {
+  font-size: 11px;
+}
+
+html[data-runtime="web"] .left-showcase-stack {
+  top: 10px;
+  bottom: 38px;
+  left: 44px;
+  gap: 6px;
+  max-width: calc(100% - 54px);
+  max-height: none;
+}
+html[data-runtime="web"] .legion-drawer {
+  width: 312px;
+}
+html[data-runtime="web"] .cm-drawer {
+  width: 324px;
+}
+html[data-runtime="web"] .anoint-drawer {
+  width: 336px;
+}
+html[data-runtime="web"] .hidden-drawer {
+  width: 346px;
+}
+html[data-runtime="web"] .hidden-passive-list {
+  max-height: none;
+}
+html[data-runtime="web"] .legion-drawer-head {
+  padding: 7px 9px 6px;
+}
+html[data-runtime="web"] .legion-drawer-badge {
+  font-size: 12px;
+}
+html[data-runtime="web"] .legion-drawer-tip {
+  padding: 5px 9px;
+  font-size: 11px;
+}
+html[data-runtime="web"] .legion-row {
+  padding: 5px 7px;
+}
+html[data-runtime="web"] .legion-ks-names {
+  font-size: 11.8px;
+}
+
+/* 3. Compact Right Inspector Panel */
+html[data-runtime="web"] .inspector-panel {
+  width: 264px;
+  min-width: 264px;
+  padding: 9px 10px 7px;
+  gap: 7px;
+}
+html[data-runtime="web"] .inspector-title {
+  font-size: 13px;
+}
+html[data-runtime="web"] .point-counter {
+  font-size: 12px;
+}
+html[data-runtime="web"] .asc-counter {
+  font-size: 11px;
+  padding: 1px 5px;
+}
+html[data-runtime="web"] .attr-summary-bar {
+  gap: 4px;
+}
+html[data-runtime="web"] .attr-chip {
+  padding: 3px 3px;
+  font-size: 10.5px;
+}
+html[data-runtime="web"] .attr-chip b {
+  font-size: 12px;
+}
+html[data-runtime="web"] .seg-tab {
+  height: 23px;
+  font-size: 11.8px;
+}
+html[data-runtime="web"] .effect-row {
+  padding: 6px 3px;
+  font-size: 11.8px;
+}
+html[data-runtime="web"] .picked-group-hdr {
+  font-size: 11px;
+  padding: 6px 2px 3px;
+}
+html[data-runtime="web"] .picked-item {
+  padding: 5px 5px;
+}
+html[data-runtime="web"] .picked-item-name {
+  font-size: 11.8px;
+}
+html[data-runtime="web"] .picked-item-sub {
+  font-size: 10.5px;
+}
+
+/* 4. Compact Canvas Corner Controls & Bottom Status Bar */
+html[data-runtime="web"] .canvas-float.top-left {
+  top: 10px;
+  left: 10px;
+}
+html[data-runtime="web"] .canvas-float.top-right {
+  top: 10px;
+  right: 10px;
+}
+html[data-runtime="web"] .canvas-float.bottom-right {
+  bottom: 10px;
+  right: 10px;
+}
+html[data-runtime="web"] .float-sq-btn {
+  width: 27px;
+  height: 27px;
+  font-size: 14px;
+}
+html[data-runtime="web"] .float-share-btn {
+  width: 32px;
+  height: 32px;
+}
+html[data-runtime="web"] .float-share-btn svg {
+  width: 16px;
+  height: 16px;
+}
+html[data-runtime="web"] .canvas-hint-pill {
+  left: 10px;
+  bottom: 10px;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+html[data-runtime="web"] .status-bar {
+  height: 25px;
+  min-height: 25px;
+  padding: 0 10px;
+  font-size: 11.2px;
+}
+html[data-runtime="web"] .author-signature {
+  font-size: 11px;
+}
+
+/* Keep hover card & jewel popover unzoomed for exact viewport pixel math, slightly refined */
+html[data-runtime="web"] .hover-card {
+  max-width: 328px;
+  padding: 8px 10px;
+}
+html[data-runtime="web"] .hc-title {
+  font-size: 13px;
+}
+html[data-runtime="web"] .hc-stats {
+  font-size: 11.8px;
+}
+html[data-runtime="web"] .jewel-popover {
+  width: 292px;
+  padding: 8px 10px;
+  gap: 6px;
 }
 
 </style>
@@ -3863,6 +4255,16 @@ html[data-theme="dark"] .ws-opt.ws-3.active { color: #bfdbfe; }
               <button type="button" data-theme-val="system" class="seg-opt">跟随系统</button>
             </div>
           </div>
+          <div class="setting-row" id="rowSetUiScale">
+            <label id="lblSetUiScale">界面缩放（网页版上/左/右 UI）</label>
+            <select id="selUiScale" class="setting-select">
+              <option value="auto">自动随网页大小缩放（默认）</option>
+              <option value="0.76">极紧凑 (76%)</option>
+              <option value="0.84">紧凑 (84%)</option>
+              <option value="0.92">适中 (92%)</option>
+              <option value="1.00">标准 (100%)</option>
+            </select>
+          </div>
           <div class="setting-row">
             <label id="lblSetShowBg">显示中心轮盘与扇区辐射线</label>
             <input type="checkbox" id="chkShowBg" class="setting-switch" checked>
@@ -3901,7 +4303,7 @@ html[data-theme="dark"] .ws-opt.ws-3.active { color: #bfdbfe; }
         <div class="settings-group">
           <div class="settings-group-title" id="lblSetAbout">关于与 1.0 数据校验</div>
           <div class="about-box">
-            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v19.0.0</span></div>
+            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v20.0.0</span></div>
             <div class="muted-small" id="lblAboutDesc">基于流放之路2 1.0.0c（瓦爾克拉斯征服者 / Conquerors of Wraeclast）正式版最新角色天赋数据构建：主树 4,476 节点、连通珠宝孔 60 个（S01–S60）、基石天赋 38 个、已按 1.0.0c 补丁移除宏偉巨劍（#58815⇄#37084）跳点漏洞连线、完整支持全图合法跳点机制（虛實交織 805 中圈、道路探求者 / 人格分裂跨职业第二起点、從無到有、受控的蛻變 8 环）、条件与隐藏天赋全量收录、可涂油核心天赋 960 个、已开放升华岛 27 座；范围珠宝半径已按 1.0 补丁全局 -30% 与 PoB2 世界坐标 ×1.2 精确校准。</div>
             <div class="about-actions">
               <button type="button" id="btnSettingsOpenDir" class="ctrl-btn small">打开本地数据目录</button>
@@ -7203,6 +7605,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         {
           language: "zh-poe2",
           theme: "dark",
+          uiScale: "auto",
           showBackground: true,
           backgroundBrightness: 0.58,
           unselectedBrightness: 0.85,
@@ -7213,7 +7616,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         },
         JSON.parse(localStorage.getItem("poe2_ps_prefs_v2") || localStorage.getItem("poe2_ps_prefs") || "{}")
       );
-      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "17.0.0" };
+      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "20.0.0" };
     },
 
     async solve(req, graphHelper) {
@@ -7427,6 +7830,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       language: "zh-poe2",
       defaultAttr: "auto",
       theme: "dark",
+      uiScale: "auto",
       showBackground: true,
       backgroundBrightness: 0.58,
       unselectedBrightness: 0.85,
@@ -10790,13 +11194,44 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     requestDraw();
   }
 
+  function computeWebUIScale(vw, vh, mode) {
+    if (mode && mode !== "auto") {
+      const parsed = parseFloat(mode);
+      if (Number.isFinite(parsed) && parsed >= 0.65 && parsed <= 1.25) return parsed;
+    }
+    const rx = Math.max(0.4, (vw || 1920) / 1920);
+    const ry = Math.max(0.4, (vh || 960) / 960);
+    const s = 0.92 * Math.pow(Math.min(rx, ry), 0.54);
+    return Math.max(0.72, Math.min(1.12, s));
+  }
+
+  function getActiveWebUIScale() {
+    if (hasMyGo) return 1;
+    return computeWebUIScale(window.innerWidth, window.innerHeight, state.prefs.uiScale || "auto");
+  }
+
+  function applyWebUIScale() {
+    const root = document.documentElement;
+    root.setAttribute("data-runtime", hasMyGo ? "desktop" : "web");
+    if (hasMyGo) {
+      root.style.removeProperty("--web-ui-scale");
+      return 1;
+    }
+    const s = getActiveWebUIScale();
+    root.style.setProperty("--web-ui-scale", s.toFixed(3));
+    return s;
+  }
+
   function resizeCanvas() {
     const vp = document.getElementById("treeViewport");
+    if (!vp) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(100, vp.clientWidth);
     const h = Math.max(100, vp.clientHeight);
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
     requestDraw();
   }
 
@@ -10828,10 +11263,13 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       state.flags.cmShowcase ||
       state.flags.hiddenShowcase;
     if (fullOverview || hasAnyShowcase) {
-      const drawerPad = hasExpandedDrawer ? 185 : 0;
+      const uiScale = getActiveWebUIScale();
+      const baseDrawerPad = hasMyGo ? 185 : Math.round(160 * uiScale);
+      const baseShift = hasMyGo ? 155 : Math.round(135 * uiScale);
+      const drawerPad = hasExpandedDrawer ? baseDrawerPad : 0;
       const availW = Math.max(260, w - drawerPad * 2);
       targetZoom = Math.min(availW / treeW, h / treeH) * 0.95;
-      tx = (minX + maxX) / 2 - (hasExpandedDrawer ? 155 / targetZoom : 0);
+      tx = (minX + maxX) / 2 - (hasExpandedDrawer ? baseShift / targetZoom : 0);
       ty = (minY + maxY) / 2;
     } else {
       targetZoom = Math.max(fitZoom * 1.4, 0.032);
@@ -17644,6 +18082,15 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       applyTheme();
       Backend.savePreferences(state.prefs);
     });
+    const selUiScaleEl = document.getElementById("selUiScale");
+    if (selUiScaleEl) {
+      selUiScaleEl.addEventListener("change", (e) => {
+        state.prefs.uiScale = e.target.value || "auto";
+        applyWebUIScale();
+        resizeCanvas();
+        Backend.savePreferences(state.prefs);
+      });
+    }
     document.getElementById("chkShowBg").addEventListener("change", (e) => {
       state.prefs.showBackground = e.target.checked;
       Backend.savePreferences(state.prefs);
@@ -17732,7 +18179,17 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       }
     });
 
-    window.addEventListener("resize", resizeCanvas);
+    window.addEventListener("resize", () => {
+      applyWebUIScale();
+      resizeCanvas();
+    });
+    if (typeof ResizeObserver !== "undefined") {
+      const vpEl = document.getElementById("treeViewport");
+      if (vpEl) {
+        const ro = new ResizeObserver(() => resizeCanvas());
+        ro.observe(vpEl);
+      }
+    }
 
     if (hasMyGo && typeof window.mygo.on === "function") {
       window.mygo.on("solve:progress", (p) => {
@@ -17833,6 +18290,9 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     document.getElementById("valUnselBright").textContent = unselPct + "%";
     document.getElementById("chkCatHighlight").checked = state.prefs.showCategoryIcons !== false;
     document.getElementById("selExportSize").value = String(state.prefs.exportSize || 3840);
+    const selUiScaleBoot = document.getElementById("selUiScale");
+    if (selUiScaleBoot) selUiScaleBoot.value = state.prefs.uiScale || "auto";
+    applyWebUIScale();
     applyTheme();
 
     let initPlan =
