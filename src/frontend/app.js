@@ -482,6 +482,7 @@
         {
           language: "zh-poe2",
           theme: "dark",
+          uiScale: "auto",
           showBackground: true,
           backgroundBrightness: 0.58,
           unselectedBrightness: 0.85,
@@ -492,7 +493,7 @@
         },
         JSON.parse(localStorage.getItem("poe2_ps_prefs_v2") || localStorage.getItem("poe2_ps_prefs") || "{}")
       );
-      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "17.0.0" };
+      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "20.0.0" };
     },
 
     async solve(req, graphHelper) {
@@ -706,6 +707,7 @@
       language: "zh-poe2",
       defaultAttr: "auto",
       theme: "dark",
+      uiScale: "auto",
       showBackground: true,
       backgroundBrightness: 0.58,
       unselectedBrightness: 0.85,
@@ -4069,13 +4071,44 @@
     requestDraw();
   }
 
+  function computeWebUIScale(vw, vh, mode) {
+    if (mode && mode !== "auto") {
+      const parsed = parseFloat(mode);
+      if (Number.isFinite(parsed) && parsed >= 0.65 && parsed <= 1.25) return parsed;
+    }
+    const rx = Math.max(0.4, (vw || 1920) / 1920);
+    const ry = Math.max(0.4, (vh || 960) / 960);
+    const s = 0.92 * Math.pow(Math.min(rx, ry), 0.54);
+    return Math.max(0.72, Math.min(1.12, s));
+  }
+
+  function getActiveWebUIScale() {
+    if (hasMyGo) return 1;
+    return computeWebUIScale(window.innerWidth, window.innerHeight, state.prefs.uiScale || "auto");
+  }
+
+  function applyWebUIScale() {
+    const root = document.documentElement;
+    root.setAttribute("data-runtime", hasMyGo ? "desktop" : "web");
+    if (hasMyGo) {
+      root.style.removeProperty("--web-ui-scale");
+      return 1;
+    }
+    const s = getActiveWebUIScale();
+    root.style.setProperty("--web-ui-scale", s.toFixed(3));
+    return s;
+  }
+
   function resizeCanvas() {
     const vp = document.getElementById("treeViewport");
+    if (!vp) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(100, vp.clientWidth);
     const h = Math.max(100, vp.clientHeight);
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
     requestDraw();
   }
 
@@ -4107,10 +4140,13 @@
       state.flags.cmShowcase ||
       state.flags.hiddenShowcase;
     if (fullOverview || hasAnyShowcase) {
-      const drawerPad = hasExpandedDrawer ? 185 : 0;
+      const uiScale = getActiveWebUIScale();
+      const baseDrawerPad = hasMyGo ? 185 : Math.round(160 * uiScale);
+      const baseShift = hasMyGo ? 155 : Math.round(135 * uiScale);
+      const drawerPad = hasExpandedDrawer ? baseDrawerPad : 0;
       const availW = Math.max(260, w - drawerPad * 2);
       targetZoom = Math.min(availW / treeW, h / treeH) * 0.95;
-      tx = (minX + maxX) / 2 - (hasExpandedDrawer ? 155 / targetZoom : 0);
+      tx = (minX + maxX) / 2 - (hasExpandedDrawer ? baseShift / targetZoom : 0);
       ty = (minY + maxY) / 2;
     } else {
       targetZoom = Math.max(fitZoom * 1.4, 0.032);
@@ -10923,6 +10959,15 @@
       applyTheme();
       Backend.savePreferences(state.prefs);
     });
+    const selUiScaleEl = document.getElementById("selUiScale");
+    if (selUiScaleEl) {
+      selUiScaleEl.addEventListener("change", (e) => {
+        state.prefs.uiScale = e.target.value || "auto";
+        applyWebUIScale();
+        resizeCanvas();
+        Backend.savePreferences(state.prefs);
+      });
+    }
     document.getElementById("chkShowBg").addEventListener("change", (e) => {
       state.prefs.showBackground = e.target.checked;
       Backend.savePreferences(state.prefs);
@@ -11011,7 +11056,17 @@
       }
     });
 
-    window.addEventListener("resize", resizeCanvas);
+    window.addEventListener("resize", () => {
+      applyWebUIScale();
+      resizeCanvas();
+    });
+    if (typeof ResizeObserver !== "undefined") {
+      const vpEl = document.getElementById("treeViewport");
+      if (vpEl) {
+        const ro = new ResizeObserver(() => resizeCanvas());
+        ro.observe(vpEl);
+      }
+    }
 
     if (hasMyGo && typeof window.mygo.on === "function") {
       window.mygo.on("solve:progress", (p) => {
@@ -11112,6 +11167,9 @@
     document.getElementById("valUnselBright").textContent = unselPct + "%";
     document.getElementById("chkCatHighlight").checked = state.prefs.showCategoryIcons !== false;
     document.getElementById("selExportSize").value = String(state.prefs.exportSize || 3840);
+    const selUiScaleBoot = document.getElementById("selUiScale");
+    if (selUiScaleBoot) selUiScaleBoot.value = state.prefs.uiScale || "auto";
+    applyWebUIScale();
     applyTheme();
 
     let initPlan =
