@@ -1,9 +1,12 @@
 # PoE2 1.0 角色天赋最优路线求解器 (v19)
 
+> 🌐 **在线网页版（浏览器即开即用，无需下载）**：https://doryani-s-institute.github.io/poe2-skilltree-solver
+
 参考 `mygo-atlas` 的三栏桌面交互逻辑与 `poe2-1.0-skilltree-bilingual` 的清爽画布渲染构建的《流放之路2》（Path of Exile 2）1.0.0c「瓦爾克拉斯征服者」（Conquerors of Wraeclast）**角色被动天赋树最优路线求解器与珠宝范围模拟器**。
 
 ## 产物入口
 
+- **在线网页版（GitHub Pages 实时最新版，无需下载）**：https://doryani-s-institute.github.io/poe2-skilltree-solver
 - **v19 免安装桌面版（单文件原生窗口，推荐）**：`poe2-passive-solver_v19.exe`
   - 基于 `github.com/egoist/mygo` + WebView2 打包，内置 Go 多核精确 Steiner 树与多武器组联合路线求解引擎。
 - **v19 离线单文件网页版**：`poe2-passive-solver_v19.html`
