@@ -3596,6 +3596,36 @@ html[data-runtime="web"] .jewel-popover {
   gap: 6px;
 }
 
+/* Keep the canvas usable when the two side panels would consume most of it. */
+@media (max-width: 800px) {
+  html[data-runtime="web"] .main-body { flex-direction: column; }
+  html[data-runtime="web"] .plan-sidebar {
+    flex-direction: row;
+    align-items: center;
+    width: auto;
+    min-width: 0;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  html[data-runtime="web"] .plan-list {
+    flex-direction: row;
+    min-width: 0;
+    overflow-x: auto;
+    align-items: center;
+  }
+  html[data-runtime="web"] .plan-card { flex: 0 0 174px; }
+  html[data-runtime="web"] .workspace-col { min-height: 0; }
+}
+@media (max-width: 600px) and (min-height: 560px) {
+  html[data-runtime="web"] .tree-and-inspector { flex-direction: column; }
+  html[data-runtime="web"] .inspector-panel {
+    width: auto;
+    min-width: 0;
+    height: 27vh;
+    border-top: 1px solid var(--border-subtle);
+  }
+}
+
 </style>
 </head>
 <body>
