@@ -1665,7 +1665,7 @@
       baselinePoints: best.trunk.allocated.length,
       baselineJewels: jCnt,
       mode: "min_points",
-      exact: !!best.trunk.exact,
+      exact: false, // Main-tree optimality alone cannot certify the joint route.
       elapsedMs: Math.max(1, Math.round(performance.now() - t0)),
     };
     return { res, lockedExclusive };
