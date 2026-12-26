@@ -1,0 +1,59 @@
+name: Tree regression
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tree-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  regression:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/go.mod
+          cache-dependency-path: src/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check, test and build both clients
+        working-directory: src
+        run: |
+          go vet ./...
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go test -count=1 -timeout 15m ./...
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go build -trimpath -o ../desktop.exe .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go build -trimpath -o ../cli.exe ./cmd/passive-solver-cli
+      - name: Verify offline page matches sources
+        run: |
+          if (Test-Path tools/version.py) {
+            python tools/version.py
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          python tools/build_standalone_html.py rebuilt.html
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -c "from pathlib import Path as P; import sys; sys.exit(P('rebuilt.html').read_text(encoding='utf8') != P('index.html').read_text(encoding='utf8'))"
+      - name: Offline Edge regression
+        run: |
+          npm install --ignore-scripts --no-save --no-package-lock playwright-core@1.55.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($test in Get-ChildItem -Path tests/*.cjs -ErrorAction SilentlyContinue) {
+            node $test.FullName
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
