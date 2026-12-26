@@ -135,6 +135,8 @@ func (g *Graph) solveWithWeaponSets(
 		return baseRes, nil
 	}
 
+	// A fixed trunk can be exact even though the socket search is heuristic.
+	baseRes.Exact = false
 	// Jewel-seeking mode ("max_jewels") with Weapon Sets:
 	// Reserve MaxWeaponSetPoints out of PointCap for weapon sets, preserve weapon-set trunk attachment points,
 	// seek extra Jewel Sockets on the main trunk avoiding lockedExclusive set notables, then re-route weapon sets!
@@ -244,6 +246,7 @@ func (g *Graph) solveWithWeaponSets(
 	}
 	sort.Strings(gained)
 
+	rerouted.Exact = false
 	rerouted.Mode = "max_jewels"
 	rerouted.BaselinePoints = baseRes.TotalPoints
 	rerouted.BaselineJewels = len(baseJewels)
