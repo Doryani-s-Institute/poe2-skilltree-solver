@@ -1,0 +1,30 @@
+{
+  "go": [
+    "poe2-passive-solver/cmd/passive-solver-cli/TestHeadlessCLISelfTestAndContract",
+    "poe2-passive-solver/internal/solver/TestSharedBridgeWithAndWithoutBypass",
+    "poe2-passive-solver/internal/solver/TestYJunctionNoDoubleCounting",
+    "poe2-passive-solver/internal/solver/TestRealPoE2Tree10Solve",
+    "poe2-passive-solver/internal/solver/TestEuclideanHighwayTieBreaking",
+    "poe2-passive-solver/internal/solver/TestRemoteAllocationExactness",
+    "poe2-passive-solver/internal/solver/TestMaxJewelsModeOnRealTree",
+    "poe2-passive-solver/internal/solver/TestConditionalHiddenPassivesPoE2Tree10",
+    "poe2-passive-solver/internal/solver/TestLargeBlockKeyPathExchange",
+    "poe2-passive-solver/internal/solver/TestKeyVertexRelocationAndCostAwarePrune",
+    "poe2-passive-solver/internal/solver/TestEdgeCasesDeterminismAndInvalidInputs",
+    "poe2-passive-solver/internal/solver/TestWeaponSetsStrictIsolationAndSharedTrunkSynthetic",
+    "poe2-passive-solver/internal/solver/TestKaBaAkhThreeWeaponSetsRealPoE2Benchmark",
+    "poe2-passive-solver/internal/solver/TestWeaponSetsNeverTraverseLockedConditionalBridge",
+    "poe2-passive-solver/internal/solver/TestMercenaryExclusiveSideBranchesStatAffinityAndDeadEndAttrPruning",
+    "poe2-passive-solver/internal/store/TestStoreSaveDeleteAndPathTraversalGuard",
+    "poe2-passive-solver/internal/store/TestPlanCodeRoundTripWithExtraStartsAndWeaponSets",
+    "poe2-passive-solver/internal/store/TestPoBCodeRoundTrip",
+    "poe2-passive-solver/internal/store/TestOfficialPoB2ChildWeaponSetElementsDecode",
+    "poe2-passive-solver/internal/solver/TestSocketDistances"
+  ],
+  "edge": [
+    "bridge.cjs",
+    "mobile.cjs",
+    "smoke.cjs",
+    "sockets.cjs"
+  ]
+}
