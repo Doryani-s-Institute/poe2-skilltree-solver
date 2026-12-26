@@ -1215,6 +1215,39 @@
       }
     }
 
+    // A union guide may conceal a shared junction behind an exclusive target.
+    if (activeKeys.length > 1 && (!best || best.score.overflow || trunkReachDist.size <= 9)) {
+      const hubs = new Set([...trunkReachDist.keys()].filter(id =>
+        !rootSet.has(id) && !mainPref.has(id) && !keepMain.has(id)));
+      if (hubs.size > 8) {
+        hubs.clear();
+        let base;
+        try { base = solveTrunk(null); } catch (_) { /* handled below */ }
+        if (base) {
+          const seen = new Set();
+          for (const k of activeKeys) {
+            let list;
+            try { list = solveSingleBranch(k,base.tr.allocated,base.connMain,null); }
+            catch (_) { continue; }
+            for (const id of list) {
+              if (trunkReachDist.has(id) && seen.has(id)) hubs.add(id);
+              seen.add(id);
+            }
+          }
+        }
+      }
+      const ids = [...hubs].sort();
+      const limit = Object.keys(tree.nodes).length > 100 ? 3 : 8;
+      const trials = ids.length > limit ? 1 : (1 << ids.length) - 1;
+      for (let mask=1; mask<=trials; mask++) {
+        const trial = new Set(ids.filter((id,i) => ids.length > limit || (mask & (1 << i))));
+        try {
+          const c = evaluateTrunk(trial);
+          if (!best || scoreBetter(c.score,best.score)) best = c;
+        } catch (_) { /* Not all junctions admit disjoint branches. */ }
+      }
+    }
+
     if (!best) {
       // Both original seeds failed. Find bridges while preferring any legal
       // bypass to using another set's exclusive target.
