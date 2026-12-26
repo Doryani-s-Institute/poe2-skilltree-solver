@@ -381,7 +381,9 @@
       const baseRes = baseOut.res;
       const lockedExcl = baseOut.lockedExclusive;
       const pointCap = Number(req.pointCap) || solverCtx.tree.maxPoints || 123;
-      const mainCap = Math.max(baseRes.totalPoints, pointCap - (baseRes.maxWeaponSetPoints || 0));
+      const mainCap = pointCap - (baseRes.maxWeaponSetPoints || 0);
+      if (mainCap < baseRes.totalPoints) throw new Error(`含武器组需要 ${baseRes.effectivePoints} 点，超出预算 ${pointCap} 点`);
+      if (mainCap === 0) return {...baseRes,mode:'max_jewels',exact:false};
 
       const wsUnion = new Set();
       for (const k of ["1", "2", "3"]) {

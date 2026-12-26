@@ -2803,8 +2803,8 @@
       requiredSockets: req.requiredSockets,
     };
     const baseRes = solveCoreInBrowser(baseReq, null);
-    let pointCap = Number(req.pointCap) || state.tree.maxPoints || 123;
-    if (baseRes.totalPoints > pointCap) pointCap = baseRes.totalPoints + maxExtra * 4;
+    const pointCap = Number(req.pointCap) || state.tree.maxPoints || 123;
+    if (baseRes.totalPoints > pointCap) throw new Error(`寻孔基线需要 ${baseRes.totalPoints} 点，超出预算 ${pointCap} 点`);
 
     const baseJewelsSet = new Set(
       baseRes.allocated.filter((id) => {
@@ -3354,6 +3354,14 @@
 
   function solveInBrowser(req) {
     validateSolveRequest(req);
+    const cap = Number(req.pointCap) || state.tree.maxPoints || 123;
+    const res = solveRouteInBrowser(req);
+    const used = res.effectivePoints ?? res.totalPoints;
+    if (used > cap) throw new Error(`路线需要 ${used} 点，超出预算 ${cap} 点`);
+    return res;
+  }
+
+  function solveRouteInBrowser(req) {
     if (window.Poe2WeaponSets && window.Poe2WeaponSets.hasWeaponSetTargets(req)) {
       return window.Poe2WeaponSets.solveWeaponSetsInBrowser(req, {
         tree: state.tree,

@@ -147,7 +147,11 @@ func (g *Graph) solveWithWeaponSets(
 	}
 	mainCap := pointCap - baseRes.MaxWeaponSetPoints
 	if mainCap < baseRes.TotalPoints {
-		mainCap = baseRes.TotalPoints
+		return nil, fmt.Errorf("含武器组需要 %d 点，超出预算 %d 点", baseRes.EffectivePoints, pointCap)
+	}
+	if mainCap == 0 {
+		baseRes.Mode = "max_jewels"
+		return baseRes, nil
 	}
 
 	wsUnion := make(map[string]bool)

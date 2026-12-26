@@ -78,6 +78,8 @@ func TestRealPoE2Tree10Solve(t *testing.T) {
 		t.Fatalf("unexpected counts: ks=%d jewels=%d", len(keystones), len(jewels))
 	}
 
+	sort.Strings(keystones)
+	sort.Strings(jewels)
 	// 1. Exact 6-terminal test for Witch (class 1)
 	pref6 := append([]string{}, keystones[:4]...)
 	pref6 = append(pref6, jewels[:2]...)
@@ -104,6 +106,7 @@ func TestRealPoE2Tree10Solve(t *testing.T) {
 		ClassID:       3,
 		KeepAllocated: false,
 		Preferred:     pref24,
+		PointCap:      len(g.Nodes), // Connectivity stress test, independent of the playable budget.
 	}, nil)
 	if err != nil {
 		t.Fatalf("Solve 24 terminals: %v", err)
@@ -117,6 +120,7 @@ func TestRealPoE2Tree10Solve(t *testing.T) {
 		KeepAllocated: true,
 		Allocated:     res24.Allocated,
 		Preferred:     pref24[:10],
+		PointCap:      len(g.Nodes),
 	}, nil)
 	if err != nil {
 		t.Fatalf("Solve keep: %v", err)
@@ -462,7 +466,7 @@ func TestConditionalHiddenPassivesPoE2Tree10(t *testing.T) {
 
 	// 6. Verify Secondary Start Jump (Ranger Pathfinder #16433 道路探求者 -> Sorceress start "54447"):
 	rSingleStart, err := g.Solve(context.Background(), SolveRequest{
-		ClassID:   2, // Ranger (bottom-right)
+		ClassID:   2,                 // Ranger (bottom-right)
 		Preferred: []string{"54447"}, // invalid as preferred if root, pick a Sorceress entry neighbor!
 	}, nil)
 	_ = rSingleStart
