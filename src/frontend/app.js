@@ -493,7 +493,7 @@
         },
         JSON.parse(localStorage.getItem("poe2_ps_prefs_v2") || localStorage.getItem("poe2_ps_prefs") || "{}")
       );
-      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "22.0.0" };
+      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "23.0.0" };
     },
 
     async solve(req, graphHelper) {

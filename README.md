@@ -1,4 +1,4 @@
-# PoE2 1.0 角色天赋最优路线求解器 (网页版 v22)
+# PoE2 1.0 角色天赋最优路线求解器 (网页版 v23)
 
 > 🌐 **在线网页版（浏览器即开即用，无需下载）**：https://doryani-s-institute.github.io/poe2-skilltree-solver
 
@@ -6,12 +6,12 @@
 
 ## 产物入口
 
-v22 修复跨武器组主干连接，区分可行路线和已证明的最优路线。版本由 VERSION 管理。
+v23 修复跳点重复占用、武器组专属路线误改组和寻孔超出预算的问题。导入新版分享码后重新规划，可保留额外起点、跳点条件和必选珠宝孔。版本由 VERSION 管理。
 
 - **在线网页版（GitHub Pages 实时最新版，无需下载）**：https://doryani-s-institute.github.io/poe2-skilltree-solver
-- **v22 离线单文件网页版** [下载或打开单文件页面](index.html)。窄屏下方案库移到顶部，手机竖屏下详情栏移到画布下方，可用右下角按钮收起。
+- **v23 离线单文件网页版** [下载或打开单文件页面](index.html)。窄屏下方案库移到顶部，手机竖屏下详情栏移到画布下方，可用右下角按钮收起。
   - 内联全量 1.0 正式版三语角色天赋数据、4 个独立模块化前端引擎（`solver_browser.js` / `pob_codec.js` / `weapon_sets.js` / `nearby_notables.js`）与 4 张官方 WebP 雪碧图，无需任何后端服务即可离线双击运行（浏览器端同样内置完整的多武器组联合 Steiner 求解器）。
-- **v19 免安装桌面版（单文件原生窗口）**：`poe2-passive-solver_v19.exe`
+- **v23 免安装桌面版（Windows x64）** [下载单文件程序](https://github.com/Doryani-s-Institute/poe2-skilltree-solver/releases/download/v23.0.0/poe2-passive-solver_v23.exe)
   - 基于 `github.com/egoist/mygo` + WebView2 打包，内置 Go 多核精确 Steiner 树与多武器组联合路线求解引擎。
 - **历史基线保留**：`poe2-passive-solver_v19.html`、`poe2-passive-solver_v18.html`、`poe2-passive-solver_v17.exe`、`poe2-passive-solver_v17.html` …（按版本规范独立保留）。
 
