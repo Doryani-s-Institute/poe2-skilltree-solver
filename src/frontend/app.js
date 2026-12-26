@@ -587,6 +587,7 @@
         bar: plan.baryanic || undefined,
         a: plan.allocated,
         ro: plan.remoteOrigins,
+        sc: plan.solverContext || undefined,
         aa: plan.ascAllocated,
         p: plan.preferred,
         ch: plan.choices,
@@ -607,12 +608,32 @@
       let clean = (code || "").trim();
       const idx = clean.indexOf("#share=");
       if (idx !== -1) clean = clean.slice(idx + 7);
-      if (clean.startsWith("POE2J2:") || clean.startsWith("POE2J1:")) {
+      const compressed = !hasMyGo && !hasHttpApi && /^POE2P[12]:/.test(clean);
+      if (clean.startsWith("POE2J2:") || clean.startsWith("POE2J1:") || compressed) {
+        if (clean.length > 250000) throw new Error("方案码过长");
         const b64 = clean.slice(7).replace(/-/g, "+").replace(/_/g, "/");
         const bin = atob(b64);
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const sp = JSON.parse(new TextDecoder().decode(bytes));
+        let raw = bytes;
+        if (compressed) {
+          const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate")).getReader();
+          const chunks = [];
+          let size = 0;
+          for (;;) {
+            const {done,value} = await reader.read();
+            if (done) break;
+            size += value.byteLength;
+            if (size > 2 * 1024 * 1024) {
+              await reader.cancel();
+              throw new Error("解压后方案过大");
+            }
+            chunks.push(value);
+          }
+          raw = await new Blob(chunks).arrayBuffer();
+        }
+        const sp = JSON.parse(new TextDecoder().decode(raw));
+        if (sp.v && sp.v !== "1.0") throw new Error("方案版本不匹配");
         return {
           name: sp.n || "导入方案",
           version: "1.0",
@@ -622,6 +643,7 @@
           baryanic: !!sp.bar,
           allocated: sp.a || [],
           remoteOrigins: sp.ro || [],
+          solverContext: sp.sc,
           ascAllocated: sp.aa || [],
           preferred: sp.p || [],
           choices: sp.ch || {},
@@ -1762,6 +1784,7 @@
     const n = state.tree.nodes[nid];
     if (!n || n.kind === "start" || n.kind === "jewel" || n.refOnly) return false;
     if (!isNodeAllocatable(nid)) return false;
+    if (state.currentPlan.solverContext?.remoteEligible?.includes(nid)) return true;
     const cov = state.coverageByNode.get(nid);
     if (!cov) return false;
     for (const src of cov) {
@@ -1773,7 +1796,10 @@
 
   function collectRemoteSolverInputs() {
     const remoteEligible = [];
-    const requiredSocketsSet = new Set();
+    const requiredSocketsSet = new Set(state.currentPlan.requiredSockets || []);
+    for (const id of state.currentPlan.solverContext?.remoteEligible || []) {
+      if (canNodeAllocateRemotely(id)) remoteEligible.push(id);
+    }
     const pref = state.currentPlan.preferred;
     const remOrig = state.currentPlan.remoteOrigins;
 
@@ -1797,7 +1823,7 @@
 
     return {
       remoteAllocated: Array.from(remOrig),
-      remoteEligible,
+      remoteEligible: [...new Set(remoteEligible)],
       requiredSockets: Array.from(requiredSocketsSet),
     };
   }
@@ -1818,6 +1844,13 @@
     const res = [];
     const primaryStart = currentStartNode();
     const seenStarts = new Set([primaryStart]);
+    for (const id of state.currentPlan.solverContext?.extraStartNodes || []) {
+      const cls = state.tree.classes.find(c => c.startNode === id);
+      if (cls && !seenStarts.has(id)) {
+        seenStarts.add(id);
+        res.push(cls);
+      }
+    }
     // 1. Ranger3 (追獵者 Pathfinder) #16433 道路探求者 -> #12795 女術者之道 (class 7) / #57253 戰士之道 (class 6)
     const asc = getActiveAsc();
     if (asc && asc.baseAscId === "Ranger3" && state.currentPlan.ascAllocated.has("16433")) {
@@ -3396,12 +3429,14 @@
 
   function snapshotPlanState() {
     return {
+      requiredSockets: Array.from(state.currentPlan.requiredSockets || []),
       classId: state.currentPlan.classId,
       ascId: state.currentPlan.ascId,
       allowOracle: state.currentPlan.allowOracle,
       baryanic: state.currentPlan.baryanic,
       allocated: Array.from(state.currentPlan.allocated),
       remoteOrigins: Array.from(state.currentPlan.remoteOrigins),
+      solverContext: state.currentPlan.solverContext,
       ascAllocated: Array.from(state.currentPlan.ascAllocated),
       preferred: Array.from(state.currentPlan.preferred),
       weaponSets: cloneWeaponSetRecord(state.currentPlan.weaponSets),
@@ -3426,6 +3461,8 @@
     state.currentPlan.baryanic = !!snap.baryanic;
     state.currentPlan.allocated = new Set(snap.allocated || []);
     state.currentPlan.remoteOrigins = new Set(snap.remoteOrigins || []);
+    state.currentPlan.solverContext = snap.solverContext;
+    state.currentPlan.requiredSockets = new Set(snap.requiredSockets || []);
     state.currentPlan.ascAllocated = new Set(snap.ascAllocated || []);
     state.currentPlan.preferred = new Set(snap.preferred || []);
     state.currentPlan.weaponSets = cloneWeaponSetRecord(snap.weaponSets);
@@ -6750,7 +6787,7 @@
     const prefCounts = window.Poe2WeaponSets
       ? window.Poe2WeaponSets.getPreferredCounts(state.currentPlan)
       : { total: state.currentPlan.preferred.size, wsTotal: 0 };
-    if (prefCounts.total === 0 && (!isMaxJewels || state.currentPlan.allocated.size === 0)) {
+    if (prefCounts.total === 0 && !state.currentPlan.requiredSockets?.size && (!isMaxJewels || state.currentPlan.allocated.size === 0)) {
       showError(d.noPrefWarn);
       return;
     }
@@ -8767,6 +8804,12 @@
         ? `${d.pointsFmt(wsSum.totalEffectivePts, maxPts)} (含武器組 ${wsSum.maxSetPts})`
         : d.pointsFmt(usedPts, maxPts);
     counterEl.classList.toggle("over", wsSum.totalEffectivePts > maxPts);
+    if (state.currentPlan.solverContext) {
+      counterEl.textContent += " · 外部条件";
+      counterEl.title = "沿用导入的跳点或额外起点，未验证装备和升华来源。重置天赋可清除。";
+    } else {
+      counterEl.removeAttribute("title");
+    }
 
     const asc = getActiveAsc();
     const ascCounterEl = document.getElementById("lblAscCounter");
@@ -9442,6 +9485,7 @@
       baryanic: !!state.currentPlan.baryanic,
       allocated: Array.from(state.currentPlan.allocated),
       remoteOrigins: Array.from(state.currentPlan.remoteOrigins),
+      solverContext: state.currentPlan.solverContext,
       ascAllocated: Array.from(state.currentPlan.ascAllocated),
       preferred: Array.from(state.currentPlan.preferred),
       choices: Object.assign({}, state.currentPlan.choices),
@@ -9496,6 +9540,7 @@
       baryanic: !!pl.baryanic,
       allocated: new Set(pl.allocated || []),
       remoteOrigins: new Set(pl.remoteOrigins || []),
+      solverContext: pl.solverContext,
       ascAllocated: new Set(pl.ascAllocated || []),
       preferred: mainPrefSet,
       choices: Object.assign({}, pl.choices || {}),
@@ -9573,6 +9618,7 @@
 
       pushUndo();
       state.currentPlan.classId = nextClassId;
+      state.currentPlan.solverContext = undefined;
       state.currentPlan.ascId = "";
       state.currentPlan.ascAllocated.clear();
       state.viewingAsc = false;
@@ -10328,6 +10374,10 @@
         } else {
           decoded = await Backend.decodePlan(raw);
         }
+        if (window.Poe2WeaponSets && window.Poe2WeaponSets.getCapabilities(decoded).maxSets < 3 &&
+            (decoded.weaponSets?.["3"]?.length || decoded.weaponSetPreferred?.["3"]?.length)) {
+          throw new Error("导入方案含武器组 III，缺少解锁该组的升华配置。");
+        }
         decoded.id = "";
         const saved = await Backend.savePlan(decoded);
         state.plans.unshift(saved);
@@ -10641,6 +10691,8 @@
         pushUndo();
         state.currentPlan.allocated.clear();
         state.currentPlan.remoteOrigins.clear();
+        state.currentPlan.solverContext = undefined;
+        state.currentPlan.requiredSockets.clear();
         state.currentPlan.ascAllocated.clear();
         state.currentPlan.weaponSets = { "1": [], "2": [], "3": [] };
         state.dirty = true;
