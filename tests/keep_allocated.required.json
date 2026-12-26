@@ -1,0 +1,8 @@
+{
+  "go": [
+    "poe2-passive-solver/internal/solver/TestKeepAllocatedParity"
+  ],
+  "edge": [
+    "keep_allocated.cjs"
+  ]
+}
