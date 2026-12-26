@@ -2038,7 +2038,7 @@ func (g *Graph) solveWeaponSetsCore(
 		TotalPoints:        len(best.trunk.Allocated),
 		EffectivePoints:    best.score.effectivePts,
 		MaxWeaponSetPoints: best.maxSetPts,
-		Exact:              best.trunk.Exact,
+		Exact:              false, // A proven trunk does not certify the joint assignment.
 		ElapsedMs:          time.Since(t0).Milliseconds(),
 		Mode:               "min_points",
 		BaselinePoints:     len(best.trunk.Allocated),
