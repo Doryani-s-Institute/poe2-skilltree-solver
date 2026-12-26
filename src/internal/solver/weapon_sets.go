@@ -1192,7 +1192,7 @@ func (g *Graph) solveWeaponSetsCore(
 		return hubs, reachDist
 	}
 
-	sharedHubs, _ := computeSharedHubs()
+	sharedHubs, trunkReach := computeSharedHubs()
 	seed0, err0 := evaluateTrunk(nil)
 	var best *wsCandidate
 	if err0 == nil {
@@ -1319,6 +1319,82 @@ func (g *Graph) solveWeaponSetsCore(
 		}
 	}
 
+	// Union guides can hide a junction behind another set's exclusive node.
+	// Enumerate small remaining junction sets. For large trees, recover
+	// shared corridors from independent branches before relaxing isolation.
+	if len(activeKeys) > 1 && (best == nil || best.score.overflow > 0 || len(trunkReach) <= 9) {
+		candidates := map[string]bool{}
+		for id := range trunkReach {
+			if !roots[id] && !mainPref[id] && !keepMain[id] {
+				candidates[id] = true
+			}
+		}
+		if len(candidates) > 8 {
+			candidates = map[string]bool{}
+			if tr, conn, e := solveTrunk(nil); e == nil {
+				seen := map[string]bool{}
+				for _, k := range activeKeys {
+					br, e := solveSingleBranch(k, tr.Allocated, conn, nil)
+					if e != nil {
+						continue
+					}
+					for _, id := range br {
+						if _, ok := trunkReach[id]; ok && seen[id] {
+							candidates[id] = true
+						}
+						seen[id] = true
+					}
+				}
+			}
+		}
+		ids := sortedMapKeys(candidates)
+		// Each trunk trial re-routes all sets. Bound work on the real tree.
+		limit := 8
+		if len(g.Nodes) > 100 {
+			limit = 3
+		}
+		trials := 1
+		if len(ids) <= limit {
+			trials = (1 << len(ids)) - 1
+		}
+		for mask := 1; mask <= trials; mask++ {
+			if ctx.Err() != nil {
+				return nil, nil, ErrCanceled
+			}
+			hubs := map[string]bool{}
+			for i, id := range ids {
+				if len(ids) > limit || mask&(1<<i) != 0 {
+					hubs[id] = true
+				}
+			}
+			if len(hubs) == 0 {
+				continue
+			}
+			if c, e := evaluateTrunk(hubs); e == nil && (best == nil || c.score.betterThan(best.score)) {
+				best = c
+			}
+		}
+	}
+
+	// A shortest path through a preference does not prove it is a bridge.
+	canBypass := func(blocked, target string) bool {
+		seen := cloneBoolMap(roots)
+		q := sortedMapKeys(roots)
+		for h := 0; h < len(q); h++ {
+			for _, v := range g.Adj[q[h]] {
+				if seen[v] || v == blocked || unwantedKeystones[v] || !g.IsNodeAllowed(v, startNode, req.AllowOracle) {
+					continue
+				}
+				if v == target {
+					return true
+				}
+				seen[v] = true
+				q = append(q, v)
+			}
+		}
+		return false
+	}
+
 	// Bridge cut-vertex safety fallback: if BOTH seed0 and Seed 1 failed because one set's preferred notable itself
 	// physically cuts the graph with zero bypass to another set's target, promote that cut-vertex notable to mainPref.
 	if best == nil {
@@ -1332,7 +1408,7 @@ func (g *Graph) solveWeaponSetsCore(
 						return nil, nil, errP
 					}
 					for _, step := range p {
-						if exK := lockedExclusive[step]; exK != "" && exK != k {
+						if exK := lockedExclusive[step]; exK != "" && exK != k && !canBypass(step, t) {
 							delete(setPref[exK], step)
 							delete(setTargets[exK], step)
 							delete(lockedExclusive, step)

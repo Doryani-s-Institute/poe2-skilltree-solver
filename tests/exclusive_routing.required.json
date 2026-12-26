@@ -1,0 +1,9 @@
+{
+  "go": [
+    "poe2-passive-solver/internal/solver/TestExclusiveBypass",
+    "poe2-passive-solver/internal/solver/TestAuditOracle"
+  ],
+  "edge": [
+    "exclusive_routing.cjs"
+  ]
+}
