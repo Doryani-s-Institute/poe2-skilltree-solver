@@ -458,6 +458,7 @@ func (g *Graph) Solve(ctx context.Context, req SolveRequest, onProgress func(Pro
 			return nil, err
 		}
 		res.EffectivePoints = res.TotalPoints
+		res.Exact = false // Socket selection uses a heuristic search.
 		return res, nil
 	}
 	res, err := g.solveCore(ctx, req, nil, onProgress)

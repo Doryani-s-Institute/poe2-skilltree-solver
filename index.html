@@ -3596,6 +3596,36 @@ html[data-runtime="web"] .jewel-popover {
   gap: 6px;
 }
 
+/* Keep the canvas usable when the two side panels would consume most of it. */
+@media (max-width: 800px) {
+  html[data-runtime="web"] .main-body { flex-direction: column; }
+  html[data-runtime="web"] .plan-sidebar {
+    flex-direction: row;
+    align-items: center;
+    width: auto;
+    min-width: 0;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  html[data-runtime="web"] .plan-list {
+    flex-direction: row;
+    min-width: 0;
+    overflow-x: auto;
+    align-items: center;
+  }
+  html[data-runtime="web"] .plan-card { flex: 0 0 174px; }
+  html[data-runtime="web"] .workspace-col { min-height: 0; }
+}
+@media (max-width: 600px) and (min-height: 560px) {
+  html[data-runtime="web"] .tree-and-inspector { flex-direction: column; }
+  html[data-runtime="web"] .inspector-panel {
+    width: auto;
+    min-width: 0;
+    height: 27vh;
+    border-top: 1px solid var(--border-subtle);
+  }
+}
+
 </style>
 </head>
 <body>
@@ -5799,6 +5829,20 @@ html[data-runtime="web"] .jewel-popover {
   }
 
   function solveWeaponSetsCoreJS(req, solverCtx) {
+    // Rerun the whole normalization, including prerequisites and budget checks.
+    // Every retry strictly reduces the number of exclusive targets.
+    const preferred = new Set((req.preferred || []).map(String));
+    for (;;) {
+      const out = tryWeaponSets(req, solverCtx);
+      if (!out.bridges) return out;
+      const before = preferred.size;
+      for (const id of out.bridges) preferred.add(id);
+      if (preferred.size === before) throw new Error("无法将武器组连接至主干。");
+      req = { ...req, preferred: Array.from(preferred) };
+    }
+  }
+
+  function tryWeaponSets(req, solverCtx) {
     const t0 = performance.now();
     const { tree, adj, classById, startNodeSet, edgeGeoTie, solveCore } = solverCtx;
     const cls = classById.get(req.classId);
@@ -6534,6 +6578,117 @@ html[data-runtime="web"] .jewel-popover {
     }
 
     if (!best) {
+      // Both original seeds failed. Find bridges while preferring any legal
+      // bypass to using another set's exclusive target.
+      const fallbackBase = req.keepAllocated ? connectedMainOf(keepMainList) : rootSet;
+      const shortestPathForFallback = (setKey, targetId) => {
+        if (fallbackBase.has(targetId)) return [];
+        const plannedBySet = {};
+        for (const sk of allowedSetKeys) {
+          plannedBySet[sk] = new Set([...fallbackBase, ...mainPref, ...setTargets[sk]]);
+        }
+        const plannedForK = plannedBySet[setKey] || new Set([...fallbackBase, ...mainPref]);
+        const canStep = (v) => {
+          if (!allowNode(v) || unwantedKeystones.has(v)) return false;
+          if (isCondSatisfiedJS(v, plannedForK)) return true;
+          const exK = lockedExclusive.get(v);
+          if (exK && exK !== setKey && plannedBySet[exK] && isCondSatisfiedJS(v, plannedBySet[exK])) {
+            return true;
+          }
+          return false;
+        };
+        if (!canStep(targetId)) return null;
+
+        const dist = new Map();
+        const prev = new Map();
+        const pq = [];
+        const pushPQ = (id, d) => {
+          pq.push({ id, d });
+          let i = pq.length - 1;
+          while (i > 0) {
+            const p = (i - 1) >> 1;
+            if (pq[p].d <= pq[i].d) break;
+            const tmp = pq[p];
+            pq[p] = pq[i];
+            pq[i] = tmp;
+            i = p;
+          }
+        };
+        const popPQ = () => {
+          const top = pq[0];
+          const last = pq.pop();
+          if (pq.length > 0) {
+            pq[0] = last;
+            let i = 0;
+            for (;;) {
+              const l = i * 2 + 1;
+              const r = l + 1;
+              let sm = i;
+              if (l < pq.length && pq[l].d < pq[sm].d) sm = l;
+              if (r < pq.length && pq[r].d < pq[sm].d) sm = r;
+              if (sm === i) break;
+              const tmp = pq[i];
+              pq[i] = pq[sm];
+              pq[sm] = tmp;
+              i = sm;
+            }
+          }
+          return top;
+        };
+
+        for (const b of Array.from(fallbackBase).sort()) {
+          dist.set(b, 0);
+          pushPQ(b, 0);
+        }
+        let found = false;
+        while (pq.length > 0) {
+          const cur = popPQ();
+          if (cur.d !== dist.get(cur.id)) continue;
+          if (cur.id === targetId) {
+            found = true;
+            break;
+          }
+          for (const v of adj.get(cur.id) || []) {
+            if (fallbackBase.has(v) || !canStep(v)) continue;
+            const tie = typeof edgeGeoTie === "function" ? Math.min(500, Math.max(0, edgeGeoTie(cur.id, v))) : 0;
+            let stepCost = 1000 + tie;
+            const exK = lockedExclusive.get(v);
+            if (exK && exK !== setKey) {
+              stepCost += 1e9;
+            } else if (allGlobalOnly.has(v) && !mainPref.has(v)) {
+              stepCost += 1e12;
+            }
+            const nd = cur.d + stepCost;
+            if (!dist.has(v) || nd < dist.get(v)) {
+              dist.set(v, nd);
+              prev.set(v, cur.id);
+              pushPQ(v, nd);
+            }
+          }
+        }
+        if (!found) return null;
+        const path = [];
+        let cur = targetId;
+        while (cur && !fallbackBase.has(cur)) {
+          path.push(cur);
+          cur = prev.get(cur);
+        }
+        path.reverse();
+        return path;
+      };
+
+      const bridges = new Set();
+      for (const key of activeKeys) {
+        for (const target of setTargets[key]) {
+          const path = shortestPathForFallback(key, target);
+          if (!path) continue;
+          for (const id of path) {
+            const owner = lockedExclusive.get(id);
+            if (owner && owner !== key) bridges.add(id);
+          }
+        }
+      }
+      if (bridges.size) return { bridges };
       throw seed0Err || new Error("武器组偏爱节点之间路径冲突且无绕行路线。");
     }
 
@@ -7006,7 +7161,7 @@ html[data-runtime="web"] .jewel-popover {
       baselinePoints: best.trunk.allocated.length,
       baselineJewels: jCnt,
       mode: "min_points",
-      exact: !!best.trunk.exact,
+      exact: false, // Main-tree optimality alone cannot certify the joint route.
       elapsedMs: Math.max(1, Math.round(performance.now() - t0)),
     };
     return { res, lockedExclusive };
@@ -7269,8 +7424,8 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       stagePrep: "正在整理天赋…",
       stageSolve: "正在精确求解…",
       stageApply: "正在应用结果…",
-      genToastFmt: (add, tot) => `已自动生成最优路线：新增 ${add} 点，共 ${tot} 点。可用 Ctrl+Z 撤销。`,
-      replanToastFmt: (tot) => `已按偏爱全局重算最优路线，共 ${tot} 点。可用 Ctrl+Z 撤销。`,
+      genToastFmt: (add, tot, exact) => `已自动生成${exact ? "最优" : "可行"}路线：新增 ${add} 点，共 ${tot} 点。可用 Ctrl+Z 撤销。`,
+      replanToastFmt: (tot, exact) => `已按偏爱重算${exact ? "最优" : "可行"}路线，共 ${tot} 点。可用 Ctrl+Z 撤销。`,
       allPrefCovered: "当前加点已包含全部偏爱天赋，无需增加。",
       noPrefWarn: "请先按住 Ctrl + 左键标记至少 1 个偏爱天赋，再点击自动生成。",
       savedToast: "方案已保存。",
@@ -7406,8 +7561,8 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       stagePrep: "正在整理天賦…",
       stageSolve: "正在精確求解…",
       stageApply: "正在套用結果…",
-      genToastFmt: (add, tot) => `已自動生成最優路線：新增 ${add} 點，共 ${tot} 點。可用 Ctrl+Z 復原。`,
-      replanToastFmt: (tot) => `已按偏愛全域重算最優路線，共 ${tot} 點。可用 Ctrl+Z 復原。`,
+      genToastFmt: (add, tot, exact) => `已自動生成${exact ? "最優" : "可行"}路線：新增 ${add} 點，共 ${tot} 點。可用 Ctrl+Z 復原。`,
+      replanToastFmt: (tot, exact) => `已按偏愛重算${exact ? "最優" : "可行"}路線，共 ${tot} 點。可用 Ctrl+Z 復原。`,
       allPrefCovered: "目前配點已包含全部偏愛天賦，無需增加。",
       noPrefWarn: "請先按住 Ctrl + 左鍵標記至少 1 個偏愛天賦，再點擊自動生成。",
       savedToast: "方案已儲存。",
@@ -7541,10 +7696,10 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       unallocBtn: "Unallocate",
       closeBtn: "Close",
       stagePrep: "Preparing the tree…",
-      stageSolve: "Solving optimal route…",
+      stageSolve: "Planning route…",
       stageApply: "Applying result…",
-      genToastFmt: (add, tot) => `Generated optimal route: +${add} pts (${tot} total). Ctrl+Z to undo.`,
-      replanToastFmt: (tot) => `Replanned optimal route for preferred nodes: ${tot} pts total. Ctrl+Z to undo.`,
+      genToastFmt: (add, tot, exact) => `Generated ${exact ? "optimal" : "feasible"} route: +${add} pts (${tot} total). Ctrl+Z to undo.`,
+      replanToastFmt: (tot, exact) => `Replanned ${exact ? "optimal" : "feasible"} route for preferred nodes: ${tot} pts total. Ctrl+Z to undo.`,
       allPrefCovered: "Current allocation already includes all preferred nodes.",
       noPrefWarn: "Ctrl + Left-click at least 1 preferred node before generating.",
       savedToast: "Plan saved.",
@@ -10439,7 +10594,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       remoteAllocated: bestFinal.remoteAllocated,
       addedPoints: bestFinal.totalPoints - baseRes.totalPoints,
       totalPoints: bestFinal.totalPoints,
-      exact: bestFinal.exact,
+      exact: false, // The socket search is heuristic.
       mode: "max_jewels",
       baselinePoints: baseRes.totalPoints,
       baselineJewels: baseJewelsSet.size,
@@ -14043,9 +14198,9 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
             const w2 = (res.weaponSets["2"] || []).length;
             const w3 = (res.weaponSets["3"] || []).length;
             const wsDetail = `主树 ${res.totalPoints} 点 + 組I ${w1}/${caps.budget} · 組II ${w2}/${caps.budget}${caps.maxSets >= 3 ? ` · 組III ${w3}/${caps.budget}` : ""}`;
-            showToast(`已联合规划主干与武器组最优路线：总生效 ${res.effectivePoints || res.totalPoints} 点（${wsDetail}）！Ctrl+Z 可撤销。`);
+            showToast(`已找到主干与武器组的可行路线：总生效 ${res.effectivePoints || res.totalPoints} 点（${wsDetail}）！Ctrl+Z 可撤销。`);
           } else {
-            showToast(effectiveKeepAllocated ? d.genToastFmt(res.addedPoints, res.totalPoints) : d.replanToastFmt(res.totalPoints));
+            showToast(effectiveKeepAllocated ? d.genToastFmt(res.addedPoints, res.totalPoints, res.exact) : d.replanToastFmt(res.totalPoints, res.exact));
           }
         } else {
           showToast(d.allPrefCovered);
