@@ -1867,7 +1867,7 @@ func (g *Graph) solveCoreWithForbid(
 		return &SolveResult{
 			Allocated:       outList,
 			RemoteAllocated: remList,
-			AddedPoints:     len(outList) - initialCount,
+			AddedPoints:     max(0, len(outList)-initialCount),
 			TotalPoints:     len(outList),
 			Exact:           exact,
 			ElapsedMs:       time.Since(t0).Milliseconds(),
@@ -1875,6 +1875,14 @@ func (g *Graph) solveCoreWithForbid(
 	}
 
 	if len(terminals) == 0 {
+		// Run the same stale attribute cleanup as the path-building case.
+		if req.KeepAllocated {
+			protected := cloneBoolMap(prefSet)
+			for id := range mustRemoteOrConnect {
+				protected[id] = true
+			}
+			g.pruneDeadEndAttrLeaves(baseRoot, protected, roots)
+		}
 		return finalizeOutput(baseRoot, true), nil
 	}
 

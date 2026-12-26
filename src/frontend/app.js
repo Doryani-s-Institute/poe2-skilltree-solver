@@ -2605,7 +2605,7 @@
       return {
         allocated: out,
         remoteAllocated: remOut,
-        addedPoints: out.length - initialCount,
+        addedPoints: Math.max(0, out.length - initialCount),
         totalPoints: out.length,
         totalJewels: jCnt,
         baselinePoints: out.length,

@@ -9958,7 +9958,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       return {
         allocated: out,
         remoteAllocated: remOut,
-        addedPoints: out.length - initialCount,
+        addedPoints: Math.max(0, out.length - initialCount),
         totalPoints: out.length,
         totalJewels: jCnt,
         baselinePoints: out.length,
