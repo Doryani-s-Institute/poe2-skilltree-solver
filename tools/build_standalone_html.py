@@ -1,7 +1,8 @@
 import base64
 import os
 import subprocess
-import sys
+import argparse
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRONT = os.path.join(ROOT, "src", "frontend")
@@ -51,14 +52,23 @@ def main():
                 out_html = out_html.replace(tag, f"<script>\n/* module: js/{fname} */\n{mod_js}\n</script>")
     out_html = out_html.replace('<script src="app.js"></script>', f"{inline_assets}<script>\n{js}\n</script>")
 
-    pos_args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    dst = pos_args[0] if pos_args else os.path.join(ROOT, "index.html")
-    with open(dst, "w", encoding="utf-8") as f:
-        f.write(out_html)
-    print(f"Built standalone HTML: {dst} ({os.path.getsize(dst)/1024/1024:.2f} MB)")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("destination", nargs="?", type=Path, default=Path(ROOT) / "index.html")
+    parser.add_argument("--sync-headless", action="store_true")
+    parser.add_argument("--sync-script", type=Path, help="explicit path to the headless sync.ps1")
+    args = parser.parse_args()
+    sync_ps1 = args.sync_script
+    if args.sync_headless and not sync_ps1:
+        sync_ps1 = next((parent / "tools/poe-kit/passive-solver/sync.ps1"
+                         for parent in Path(ROOT).parents
+                         if (parent / "tools/poe-kit/passive-solver/sync.ps1").is_file()), None)
+    if (args.sync_headless or sync_ps1) and (not sync_ps1 or not sync_ps1.is_file()):
+        parser.error("provide an existing --sync-script path for headless sync")
+    dst = args.destination
+    dst.write_bytes(out_html.encode("utf-8"))
+    print(f"Built standalone HTML: {dst} ({dst.stat().st_size/1024/1024:.2f} MB)")
 
-    if "--sync-headless" in sys.argv[1:]:
-        sync_ps1 = r"f:\GPT\tools\poe-kit\passive-solver\sync.ps1"
+    if sync_ps1:
         print(f"Syncing headless CLI via {sync_ps1} ...")
         subprocess.run(
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", sync_ps1],

@@ -4,15 +4,8 @@ import math
 import os
 import re
 import shutil
-import sqlite3
-
-TEMP_TREE_DIR = os.path.join(os.environ["TEMP"], "poe2_10_tree")
-REF_HTML_PATH = r"d:\QQ文件\下载的资料\poe2-1.0-skilltree-bilingual_fix_1 (1).html"
-KB_DB_PATH = r"f:\GPT\poe-knowledge\kb\poe2_trilingual.db"
-OUT_ROOT = r"f:\GPT\Project output\program\2026-12-13_poe2-passive-solver"
-ASSETS_DIR = os.path.join(OUT_ROOT, "src", "frontend", "assets")
-os.makedirs(ASSETS_DIR, exist_ok=True)
-
+import argparse
+from pathlib import Path
 
 def build_tw_to_cn_converter():
     """Build accurate Traditional -> Simplified converter using Windows LCMapStringEx (with clean fallback)."""
@@ -204,27 +197,42 @@ CATEGORIES = [
 ]
 
 
-def main():
+def main(argv=None):
+    root = Path(__file__).resolve().parents[1]
+    parser = argparse.ArgumentParser(description="Rebuild passive tree data from local source snapshots.")
+    parser.add_argument("--input-dir", type=Path, required=True, help="directory containing the TW and US JSON files and WebP sprites")
+    parser.add_argument("--reference-html", type=Path, required=True, help="bilingual HTML with tree and sprite data")
+    parser.add_argument("--output-dir", type=Path, default=root / "src/frontend/assets")
+    args = parser.parse_args(argv)
+    source_dir = args.input_dir.resolve()
+    assets_dir = args.output_dir.resolve()
+    if source_dir == assets_dir:
+        parser.error("input and output directories must differ")
+    for item in [args.reference_html, *(source_dir / name for name in
+                 ("passive_10_tw.json", "passive_10_us.json", "skills.webp", "frame.webp"))]:
+        if not item.is_file():
+            parser.error(f"missing input: {item}")
     to_cn = build_tw_to_cn_converter()
 
-    with open(os.path.join(TEMP_TREE_DIR, "passive_10_tw.json"), encoding="utf-8") as f:
+    with open(os.path.join(source_dir, "passive_10_tw.json"), encoding="utf-8") as f:
         tw_raw = json.load(f)
-    with open(os.path.join(TEMP_TREE_DIR, "passive_10_us.json"), encoding="utf-8") as f:
+    with open(os.path.join(source_dir, "passive_10_us.json"), encoding="utf-8") as f:
         us_raw = json.load(f)
 
     # Load reference bilingual HTML sprite URIs & disabled sprite coords + official Simplified Chinese translations
-    with open(REF_HTML_PATH, encoding="utf-8") as f:
+    with open(args.reference_html, encoding="utf-8") as f:
         ref_html = f.read()
     dec = json.JSONDecoder()
     ref_td, _ = dec.raw_decode(ref_html, re.search(r"window\.__TREE_DATA__\s*=\s*\{", ref_html).end() - 1)
     ref_sp, _ = dec.raw_decode(ref_html, re.search(r"window\.__SPRITE_DATA_URIS__\s*=\s*\{", ref_html).end() - 1)
 
     # Copy live active & frame sprites, and write disabled & groupBg sprites
+    assets_dir.mkdir(parents=True, exist_ok=True)
     for fn in ["skills.webp", "frame.webp"]:
-        shutil.copyfile(os.path.join(TEMP_TREE_DIR, fn), os.path.join(ASSETS_DIR, fn))
+        shutil.copyfile(os.path.join(source_dir, fn), os.path.join(assets_dir, fn))
     for sp_key, out_fn in [("skillsDisabled", "skills-disabled.webp"), ("groupBg", "group-background.webp")]:
         b64 = ref_sp[sp_key].split(",", 1)[1]
-        with open(os.path.join(ASSETS_DIR, out_fn), "wb") as wf:
+        with open(os.path.join(assets_dir, out_fn), "wb") as wf:
             wf.write(base64.b64decode(b64))
 
     coords_normal = tw_raw["sprites"]["normalActive"]["0.5"]["coords"]
@@ -999,7 +1007,7 @@ def main():
         "ascSegments": asc_segments_out,
     }
 
-    out_json = os.path.join(ASSETS_DIR, "tree_1_0.json")
+    out_json = os.path.join(assets_dir, "tree_1_0.json")
     with open(out_json, "w", encoding="utf-8") as f:
         json.dump(bundle, f, ensure_ascii=False, separators=(",", ":"))
 
@@ -1012,7 +1020,7 @@ def main():
     print(f"Main Edges: {len(edges_out)}, Main Segments: {len(segments_out)} (curved={arc_cnt}, straight={len(segments_out)-arc_cnt})")
     print(f"Ascendancy Islands: {len(asc_meta_by_base)}, Asc Nodes: {len(asc_nodes_out)}, Asc Segments: {len(asc_segments_out)}")
     for fn in ["skills.webp", "skills-disabled.webp", "frame.webp", "group-background.webp"]:
-        fp = os.path.join(ASSETS_DIR, fn)
+        fp = os.path.join(assets_dir, fn)
         print(f"  Asset {fn:24s}: {os.path.getsize(fp):8d} bytes")
 
 

@@ -146,8 +146,8 @@
       stagePrep: "正在整理天赋…",
       stageSolve: "正在精确求解…",
       stageApply: "正在应用结果…",
-      genToastFmt: (add, tot) => `已自动生成最优路线：新增 ${add} 点，共 ${tot} 点。可用 Ctrl+Z 撤销。`,
-      replanToastFmt: (tot) => `已按偏爱全局重算最优路线，共 ${tot} 点。可用 Ctrl+Z 撤销。`,
+      genToastFmt: (add, tot, exact) => `已自动生成${exact ? "最优" : "可行"}路线：新增 ${add} 点，共 ${tot} 点。可用 Ctrl+Z 撤销。`,
+      replanToastFmt: (tot, exact) => `已按偏爱重算${exact ? "最优" : "可行"}路线，共 ${tot} 点。可用 Ctrl+Z 撤销。`,
       allPrefCovered: "当前加点已包含全部偏爱天赋，无需增加。",
       noPrefWarn: "请先按住 Ctrl + 左键标记至少 1 个偏爱天赋，再点击自动生成。",
       savedToast: "方案已保存。",
@@ -283,8 +283,8 @@
       stagePrep: "正在整理天賦…",
       stageSolve: "正在精確求解…",
       stageApply: "正在套用結果…",
-      genToastFmt: (add, tot) => `已自動生成最優路線：新增 ${add} 點，共 ${tot} 點。可用 Ctrl+Z 復原。`,
-      replanToastFmt: (tot) => `已按偏愛全域重算最優路線，共 ${tot} 點。可用 Ctrl+Z 復原。`,
+      genToastFmt: (add, tot, exact) => `已自動生成${exact ? "最優" : "可行"}路線：新增 ${add} 點，共 ${tot} 點。可用 Ctrl+Z 復原。`,
+      replanToastFmt: (tot, exact) => `已按偏愛重算${exact ? "最優" : "可行"}路線，共 ${tot} 點。可用 Ctrl+Z 復原。`,
       allPrefCovered: "目前配點已包含全部偏愛天賦，無需增加。",
       noPrefWarn: "請先按住 Ctrl + 左鍵標記至少 1 個偏愛天賦，再點擊自動生成。",
       savedToast: "方案已儲存。",
@@ -418,10 +418,10 @@
       unallocBtn: "Unallocate",
       closeBtn: "Close",
       stagePrep: "Preparing the tree…",
-      stageSolve: "Solving optimal route…",
+      stageSolve: "Planning route…",
       stageApply: "Applying result…",
-      genToastFmt: (add, tot) => `Generated optimal route: +${add} pts (${tot} total). Ctrl+Z to undo.`,
-      replanToastFmt: (tot) => `Replanned optimal route for preferred nodes: ${tot} pts total. Ctrl+Z to undo.`,
+      genToastFmt: (add, tot, exact) => `Generated ${exact ? "optimal" : "feasible"} route: +${add} pts (${tot} total). Ctrl+Z to undo.`,
+      replanToastFmt: (tot, exact) => `Replanned ${exact ? "optimal" : "feasible"} route for preferred nodes: ${tot} pts total. Ctrl+Z to undo.`,
       allPrefCovered: "Current allocation already includes all preferred nodes.",
       noPrefWarn: "Ctrl + Left-click at least 1 preferred node before generating.",
       savedToast: "Plan saved.",
@@ -493,7 +493,7 @@
         },
         JSON.parse(localStorage.getItem("poe2_ps_prefs_v2") || localStorage.getItem("poe2_ps_prefs") || "{}")
       );
-      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "20.0.0" };
+      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "22.0.0" };
     },
 
     async solve(req, graphHelper) {
@@ -3316,7 +3316,7 @@
       remoteAllocated: bestFinal.remoteAllocated,
       addedPoints: bestFinal.totalPoints - baseRes.totalPoints,
       totalPoints: bestFinal.totalPoints,
-      exact: bestFinal.exact,
+      exact: false, // The socket search is heuristic.
       mode: "max_jewels",
       baselinePoints: baseRes.totalPoints,
       baselineJewels: baseJewelsSet.size,
@@ -6920,9 +6920,9 @@
             const w2 = (res.weaponSets["2"] || []).length;
             const w3 = (res.weaponSets["3"] || []).length;
             const wsDetail = `主树 ${res.totalPoints} 点 + 組I ${w1}/${caps.budget} · 組II ${w2}/${caps.budget}${caps.maxSets >= 3 ? ` · 組III ${w3}/${caps.budget}` : ""}`;
-            showToast(`已联合规划主干与武器组最优路线：总生效 ${res.effectivePoints || res.totalPoints} 点（${wsDetail}）！Ctrl+Z 可撤销。`);
+            showToast(`已找到主干与武器组的可行路线：总生效 ${res.effectivePoints || res.totalPoints} 点（${wsDetail}）！Ctrl+Z 可撤销。`);
           } else {
-            showToast(effectiveKeepAllocated ? d.genToastFmt(res.addedPoints, res.totalPoints) : d.replanToastFmt(res.totalPoints));
+            showToast(effectiveKeepAllocated ? d.genToastFmt(res.addedPoints, res.totalPoints, res.exact) : d.replanToastFmt(res.totalPoints, res.exact));
           }
         } else {
           showToast(d.allPrefCovered);
