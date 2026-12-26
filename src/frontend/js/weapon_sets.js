@@ -379,6 +379,7 @@
       const baseReq = Object.assign({}, req, { mode: "min_points", keepAllocated: false });
       const baseOut = solveWeaponSetsCoreJS(baseReq, solverCtx);
       const baseRes = baseOut.res;
+      baseRes.exact = false; // The socket search is heuristic, even if all targets moved to main.
       const lockedExcl = baseOut.lockedExclusive;
       const pointCap = Number(req.pointCap) || solverCtx.tree.maxPoints || 123;
       const mainCap = pointCap - (baseRes.maxWeaponSetPoints || 0);
@@ -441,6 +442,7 @@
                 return n && n.kind === "jewel" && !n.refOnly && !baseJewels.has(id);
               })
               .sort();
+            rerouted.exact = false;
             rerouted.mode = "max_jewels";
             rerouted.baselinePoints = baseRes.totalPoints;
             rerouted.baselineJewels = baseJewels.size;
