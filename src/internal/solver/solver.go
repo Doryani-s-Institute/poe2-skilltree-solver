@@ -449,6 +449,9 @@ func (g *Graph) ShortestPath(classID int, allowOracle bool, allocated []string, 
 // Solve routes either in standard minimum-points mode ("min_points") or jewel-seeking mode ("max_jewels"),
 // and jointly optimizes shared trunk + weapon-set branches whenever weapon-set targets are present.
 func (g *Graph) Solve(ctx context.Context, req SolveRequest, onProgress func(ProgressUpdate)) (*SolveResult, error) {
+	if err := g.validateRequest(req); err != nil {
+		return nil, err
+	}
 	if g.hasWeaponSetTargets(req) {
 		return g.solveWithWeaponSets(ctx, req, onProgress)
 	}

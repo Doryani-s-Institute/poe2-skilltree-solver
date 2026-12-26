@@ -10604,7 +10604,34 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     };
   }
 
+  function validateSolveRequest(req) {
+    if (req.mode && !["min_points","max_jewels"].includes(req.mode)) throw new Error("无效的求解模式");
+    for (const key of ["pointCap","weaponSetBudget","maxExtraPerJewel","variation"]) {
+      if (req[key] != null && (!Number.isInteger(req[key]) || req[key] < 0)) throw new Error("无效参数 " + key);
+    }
+    if (![0,2,3].includes(req.maxWeaponSets ?? 0)) throw new Error("武器组数量应为 2 或 3");
+    const valid = id => {
+      const n = state.tree.nodes[id];
+      return n && !n.refOnly && !state.startNodeSet.has(id) && (!n.oracle || req.allowOracle);
+    };
+    for (const id of req.requiredSockets || []) {
+      if (!valid(id) || state.tree.nodes[id].kind !== "jewel") throw new Error("无效的必选珠宝孔 " + id);
+    }
+    for (const id of req.extraStartNodes || []) {
+      if (!state.startNodeSet.has(id)) throw new Error("无效的额外起点 " + id);
+    }
+    for (const groups of [req.weaponSetPreferred,req.weaponSets]) {
+      for (const [k, list] of Object.entries(groups || {})) {
+        if (!["1","2","3"].includes(k) || (k === "3" && req.maxWeaponSets === 2 && list?.length)) {
+          throw new Error("不可用的武器组 " + k);
+        }
+        for (const id of list || []) if (!valid(id)) throw new Error("无效的武器组节点 " + id);
+      }
+    }
+  }
+
   function solveInBrowser(req) {
+    validateSolveRequest(req);
     if (window.Poe2WeaponSets && window.Poe2WeaponSets.hasWeaponSetTargets(req)) {
       return window.Poe2WeaponSets.solveWeaponSetsInBrowser(req, {
         tree: state.tree,
