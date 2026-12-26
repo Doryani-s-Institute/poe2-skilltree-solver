@@ -30,21 +30,29 @@ type JewelSocketConfig struct {
 	Visible bool   `json:"visible"`
 }
 
+// Explicit headless assumptions have no backing jewel or ascendancy choice.
+// Keep them separate from the effects derived from editable equipment.
+type SolverContext struct {
+	ExtraStartNodes []string `json:"extraStartNodes,omitempty"`
+	RemoteEligible  []string `json:"remoteEligible,omitempty"`
+}
+
 type Plan struct {
-	ID            string              `json:"id"`
-	Name          string              `json:"name"`
-	Version       string              `json:"version"`
-	ClassID       int                 `json:"classId"`
-	AscID         string              `json:"ascId,omitempty"`
-	AllowOracle   bool                `json:"allowOracle"`
-	Baryanic      bool                `json:"baryanic,omitempty"`
-	Allocated       []string            `json:"allocated"`
-	RemoteOrigins   []string            `json:"remoteOrigins,omitempty"`
-	AscAllocated    []string            `json:"ascAllocated,omitempty"`
-	Preferred       []string            `json:"preferred"`
-	Choices         map[string]string   `json:"choices"`
-	ActiveJewels    []JewelSocketConfig `json:"activeJewels,omitempty"`
-	AnointedNodeID  string              `json:"anointedNodeId,omitempty"`
+	SolverContext      *SolverContext      `json:"solverContext,omitempty"`
+	ID                 string              `json:"id"`
+	Name               string              `json:"name"`
+	Version            string              `json:"version"`
+	ClassID            int                 `json:"classId"`
+	AscID              string              `json:"ascId,omitempty"`
+	AllowOracle        bool                `json:"allowOracle"`
+	Baryanic           bool                `json:"baryanic,omitempty"`
+	Allocated          []string            `json:"allocated"`
+	RemoteOrigins      []string            `json:"remoteOrigins,omitempty"`
+	AscAllocated       []string            `json:"ascAllocated,omitempty"`
+	Preferred          []string            `json:"preferred"`
+	Choices            map[string]string   `json:"choices"`
+	ActiveJewels       []JewelSocketConfig `json:"activeJewels,omitempty"`
+	AnointedNodeID     string              `json:"anointedNodeId,omitempty"`
 	ExtraStartNodes    []string            `json:"extraStartNodes,omitempty"`
 	RequiredSockets    []string            `json:"requiredSockets,omitempty"`
 	WeaponSets         map[string][]string `json:"weaponSets,omitempty"`
@@ -236,6 +244,7 @@ func (s *Store) DeletePlan(id string) error {
 }
 
 type sharePayload struct {
+	SC  *SolverContext      `json:"sc,omitempty"`
 	V   string              `json:"v"`
 	N   string              `json:"n"`
 	C   int                 `json:"c"`
@@ -265,6 +274,7 @@ func EncodePlanCode(pl Plan) (string, error) {
 		Bar: pl.Baryanic,
 		A:   pl.Allocated,
 		RO:  pl.RemoteOrigins,
+		SC:  pl.SolverContext,
 		AA:  pl.AscAllocated,
 		P:   pl.Preferred,
 		Ch:  pl.Choices,
@@ -334,19 +344,20 @@ func DecodePlanCode(code string) (Plan, error) {
 		name = "导入方案"
 	}
 	return Plan{
-		Name:          name,
-		Version:       "1.0",
-		ClassID:       sp.C,
-		AscID:         sp.Asc,
-		AllowOracle:   sp.O,
-		Baryanic:      sp.Bar,
-		Allocated:     sp.A,
-		RemoteOrigins: sp.RO,
-		AscAllocated:  sp.AA,
-		Preferred:     sp.P,
-		Choices:         sp.Ch,
-		ActiveJewels:    sp.Jw,
-		AnointedNodeID:  sp.An,
+		Name:               name,
+		Version:            "1.0",
+		ClassID:            sp.C,
+		AscID:              sp.Asc,
+		AllowOracle:        sp.O,
+		Baryanic:           sp.Bar,
+		Allocated:          sp.A,
+		RemoteOrigins:      sp.RO,
+		SolverContext:      sp.SC,
+		AscAllocated:       sp.AA,
+		Preferred:          sp.P,
+		Choices:            sp.Ch,
+		ActiveJewels:       sp.Jw,
+		AnointedNodeID:     sp.An,
 		ExtraStartNodes:    sp.ES,
 		RequiredSockets:    sp.RS,
 		WeaponSets:         sp.WS,

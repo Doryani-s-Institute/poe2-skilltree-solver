@@ -80,13 +80,13 @@ type rawClass struct {
 }
 
 type rawTreeDoc struct {
-	Version     string               `json:"version"`
-	GameVersion string               `json:"gameVersion"`
-	MaxPoints   int                  `json:"maxPoints"`
-	Classes     []rawClass           `json:"classes"`
-	Nodes       map[string]*rawNode  `json:"nodes"`
-	AscNodes    map[string]*rawNode  `json:"ascNodes"`
-	Edges       [][2]string          `json:"edges"`
+	Version     string              `json:"version"`
+	GameVersion string              `json:"gameVersion"`
+	MaxPoints   int                 `json:"maxPoints"`
+	Classes     []rawClass          `json:"classes"`
+	Nodes       map[string]*rawNode `json:"nodes"`
+	AscNodes    map[string]*rawNode `json:"ascNodes"`
+	Edges       [][2]string         `json:"edges"`
 }
 
 type loadedContext struct {
@@ -102,6 +102,7 @@ type loadedContext struct {
 }
 
 type poe2j2Payload struct {
+	SC  *store.SolverContext      `json:"sc,omitempty"`
 	V   string                    `json:"v"`
 	N   string                    `json:"n"`
 	C   int                       `json:"c"`
@@ -337,6 +338,7 @@ func encodePOE2J2(pl store.Plan) (string, error) {
 		Bar: pl.Baryanic,
 		A:   pl.Allocated,
 		RO:  pl.RemoteOrigins,
+		SC:  pl.SolverContext,
 		AA:  pl.AscAllocated,
 		P:   pl.Preferred,
 		Ch:  pl.Choices,
@@ -391,6 +393,7 @@ func decodeAnyPlanCode(code string) (store.Plan, string, error) {
 			Baryanic:           sp.Bar,
 			Allocated:          sp.A,
 			RemoteOrigins:      sp.RO,
+			SolverContext:      sp.SC,
 			AscAllocated:       sp.AA,
 			Preferred:          sp.P,
 			Choices:            sp.Ch,
@@ -459,19 +462,19 @@ func cmdInfo(lc *loadedContext) int {
 	}
 	treeDrift := buildTreeSHA256 != "" && buildTreeSHA256 != lc.TreeSHA256
 	out := map[string]interface{}{
-		"ok":               true,
-		"cli_version":      buildVersion,
-		"build_time":       buildTime,
-		"solver_dir":       lc.SolverDir,
-		"tree_path":        lc.TreePath,
-		"tree_version":     lc.Raw.Version,
-		"game_version":     lc.Raw.GameVersion,
-		"max_points":       lc.Raw.MaxPoints,
-		"tree_sha256":      lc.TreeSHA256,
-		"build_tree_sha":   buildTreeSHA256,
-		"tree_drift":       treeDrift,
-		"latest_html":      lc.LatestHTML,
-		"latest_html_ver":  lc.HTMLVer,
+		"ok":              true,
+		"cli_version":     buildVersion,
+		"build_time":      buildTime,
+		"solver_dir":      lc.SolverDir,
+		"tree_path":       lc.TreePath,
+		"tree_version":    lc.Raw.Version,
+		"game_version":    lc.Raw.GameVersion,
+		"max_points":      lc.Raw.MaxPoints,
+		"tree_sha256":     lc.TreeSHA256,
+		"build_tree_sha":  buildTreeSHA256,
+		"tree_drift":      treeDrift,
+		"latest_html":     lc.LatestHTML,
+		"latest_html_ver": lc.HTMLVer,
 		"counts": map[string]int{
 			"nodes":      len(lc.Raw.Nodes),
 			"edges":      len(lc.Raw.Edges),
@@ -691,6 +694,11 @@ func cmdSolve(lc *loadedContext, args []string) int {
 			return 1
 		}
 		// Normalize any S-codes inside JSON arrays
+		for _, list := range [][]string{req.RemoteEligible, req.RemoteAllocated, req.ExtraStartNodes} {
+			for i, v := range list {
+				list[i] = resolveNodeToken(lc, v)
+			}
+		}
 		for i, v := range req.Allocated {
 			req.Allocated[i] = resolveNodeToken(lc, v)
 		}
@@ -777,22 +785,32 @@ func cmdSolve(lc *loadedContext, args []string) int {
 		AllowOracle:        req.AllowOracle,
 		Allocated:          res.Allocated,
 		Preferred:          req.Preferred,
+		RemoteOrigins:      res.RemoteAllocated,
+		ExtraStartNodes:    req.ExtraStartNodes,
+		RequiredSockets:    req.RequiredSockets,
 		WeaponSets:         res.WeaponSets,
 		WeaponSetPreferred: req.WeaponSetPreferred,
 		Choices:            choices,
 		ActiveJewels:       []store.JewelSocketConfig{},
 	}
-	j2, _ := encodePOE2J2(pl)
-	p2, _ := store.EncodePlanCode(pl)
+	if len(req.RemoteEligible) > 0 || len(req.ExtraStartNodes) > 0 {
+		pl.SolverContext = &store.SolverContext{ExtraStartNodes: req.ExtraStartNodes, RemoteEligible: req.RemoteEligible}
+	}
+	j2, e1 := encodePOE2J2(pl)
+	p2, e2 := store.EncodePlanCode(pl)
+	if e1 != nil || e2 != nil {
+		writeJSONOut(map[string]interface{}{"ok": false, "error": "cannot encode solved plan"})
+		return 1
+	}
 
 	writeJSONOut(map[string]interface{}{
-		"ok":            true,
-		"tree_version":  lc.Raw.Version,
-		"result":        res,
-		"socket_codes":  extractSocketCodes(lc, res.Allocated),
-		"gained_codes":  extractSocketCodes(lc, res.GainedJewels),
-		"poe2j2":        j2,
-		"poe2p2":        p2,
+		"ok":           true,
+		"tree_version": lc.Raw.Version,
+		"result":       res,
+		"socket_codes": extractSocketCodes(lc, res.Allocated),
+		"gained_codes": extractSocketCodes(lc, res.GainedJewels),
+		"poe2j2":       j2,
+		"poe2p2":       p2,
 	})
 	return 0
 }
