@@ -465,6 +465,12 @@
     const preferred = new Set((req.preferred || []).map(String));
     for (;;) {
       const out = tryWeaponSets(req, solverCtx);
+      if (out.reconnect) {
+        const eligible = (req.remoteEligible || []).filter(id => !out.reconnect.has(id));
+        if (eligible.length >= (req.remoteEligible || []).length) throw new Error("跳点与武器组路径冲突");
+        req = {...req,remoteEligible:eligible};
+        continue;
+      }
       if (!out.bridges) return out;
       const before = preferred.size;
       for (const id of out.bridges) preferred.add(id);
@@ -781,7 +787,8 @@
         keepAllocated: req.keepAllocated,
         allocated: req.keepAllocated ? keepMainList : [],
         preferred: Array.from(terms).sort(),
-        remoteAllocated: req.remoteAllocated,
+        // keepMainList already includes remote allocations after ownership filtering.
+        remoteAllocated: [],
         remoteEligible: req.remoteEligible,
         requiredSockets: req.requiredSockets,
       };
@@ -1511,6 +1518,12 @@
       };
 
       const isCondGateInMain = (u) => {
+        for (const k of activeKeys) {
+          for (const id of wsSets[k]) {
+            const unlock = tree.nodes[id]?.unlock;
+            if (!unlock?.asc && unlock?.nodes?.some(g => String(g) === u)) return true;
+          }
+        }
         for (const a of mainAllocSet) {
           if (a === u) continue;
           const nd = tree.nodes[a];
@@ -1681,6 +1694,7 @@
         const trCopy = Object.assign({}, best.trunk, { allocated: newAlloc, totalPoints: newAlloc.length });
         const { score, maxSet } = scoreCandidate(trCopy, newWS);
         best = {
+          extraTerms: best.extraTerms,
           trunk: trCopy,
           connMain: connectedMainOf(newAlloc),
           ws: newWS,
@@ -1704,6 +1718,7 @@
         const trCopy = Object.assign({}, best.trunk, { allocated: newAlloc, totalPoints: newAlloc.length });
         const { score, maxSet } = scoreCandidate(trCopy, best.ws);
         best = {
+          extraTerms: best.extraTerms,
           trunk: trCopy,
           connMain: connectedMainOf(newAlloc),
           ws: best.ws,
@@ -1719,6 +1734,17 @@
       const mainSet = new Set(cand.trunk.allocated || []);
       for (const a of mainSet) {
         if (!isCondSatisfiedJS(a, mainSet)) return false;
+      }
+      if (mainSet.size !== cand.trunk.allocated.length) return false;
+      for (const id of mainPref) if (!mainSet.has(id)) return false;
+      const seen = new Set(mainSet);
+      for (const k of allowedSetKeys) {
+        const list = cand.ws[k] || [];
+        for (const id of list) {
+          if (seen.has(id) || allGlobalOnly.has(id)) return false;
+          seen.add(id);
+        }
+        for (const id of setTargets[k]) if (!mainSet.has(id) && !list.includes(id)) return false;
       }
       const conn = connectedMainOf(cand.trunk.allocated || []);
       for (const a of mainSet) {
@@ -1759,6 +1785,18 @@
       }
     }
 
+    if (!verifyIntegrityJS(best)) {
+      // A branch may not use a remote point for connectivity.
+      const reconnect = new Set();
+      for (const candidate of [best,seed0]) {
+        if (!candidate) continue;
+        const near = new Set(allowedSetKeys.flatMap(k => candidate.ws[k] || []));
+        for (const id of [...near]) for (const v of adj.get(id) || []) near.add(v);
+        for (const id of candidate.trunk.remoteAllocated || []) if (near.has(id)) reconnect.add(id);
+      }
+      if (reconnect.size) return {reconnect};
+      throw new Error("武器组路线未通过连通性或目标校验，原加点保持不变。");
+    }
     if (best.score.overflow > 0) {
       for (const k of allowedSetKeys) {
         if ((best.ws[k] || []).length > budget) {

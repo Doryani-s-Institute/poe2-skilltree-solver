@@ -6864,6 +6864,28 @@
       };
 
       const res = await Backend.solve(req, { solveInBrowser });
+      // Check the actual post-reconciliation allocation before touching history.
+      if (res.weaponSets) {
+        const original = state.currentPlan;
+        const trial = {...original, allocated:new Set(res.allocated || []),
+          remoteOrigins:new Set(res.remoteAllocated || []), ascAllocated:new Set(original.ascAllocated),
+          weaponSets:cloneWeaponSetRecord(res.weaponSets)};
+        const matches = (ids, set) => ids.length === set.size && ids.every(id => set.has(id));
+        try {
+          state.currentPlan = trial;
+          reconcileAllocations();
+          const byGroup = ["1","2","3"].every(k =>
+            matches(res.weaponSets[k] || [], new Set(trial.weaponSets[k])) &&
+            (req.weaponSetPreferred?.[k] || []).every(id => trial.allocated.has(id) || trial.weaponSets[k].includes(id)));
+          if (!byGroup || !matches(res.allocated || [], trial.allocated) ||
+              ![...req.preferred,...req.requiredSockets].every(id => trial.allocated.has(id))) {
+            throw new Error("应用后会丢失天赋或武器组目标，已保留原方案。");
+          }
+        } finally {
+          state.currentPlan = original;
+          recomputeJewelCoverage();
+        }
+      }
       const prevSet = state.currentPlan.allocated;
       const resArr = res.allocated || [];
       let changed = resArr.length !== prevSet.size;

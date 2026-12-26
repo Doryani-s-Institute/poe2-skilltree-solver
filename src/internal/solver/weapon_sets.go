@@ -659,7 +659,8 @@ func (g *Graph) solveWeaponSetsCore(
 			KeepAllocated:   req.KeepAllocated,
 			Allocated:       allocArg,
 			Preferred:       sortedMapKeys(terms),
-			RemoteAllocated: req.RemoteAllocated,
+			// keepMainList already contains the permitted remote allocations.
+			RemoteAllocated: nil,
 			RemoteEligible:  req.RemoteEligible,
 			RequiredSockets: req.RequiredSockets,
 		}
@@ -1656,6 +1657,17 @@ func (g *Graph) solveWeaponSetsCore(
 		}
 
 		isCondGateInMain := func(u string) bool {
+			for _, set := range wsSets {
+				for id := range set {
+					if n := g.Nodes[id]; n != nil && n.Unlock != nil && n.Unlock.Asc == "" {
+						for _, gate := range n.Unlock.Nodes {
+							if gate == u {
+								return true
+							}
+						}
+					}
+				}
+			}
 			for a := range mainAllocSet {
 				if a == u {
 					continue
@@ -1893,11 +1905,12 @@ func (g *Graph) solveWeaponSetsCore(
 			trCopy.TotalPoints = len(newAlloc)
 			sc, maxS := scoreCandidate(&trCopy, newWS)
 			best = &wsCandidate{
-				trunk:     &trCopy,
-				connMain:  connectedMainOf(newAlloc),
-				ws:        newWS,
-				score:     sc,
-				maxSetPts: maxS,
+				extraTerms: best.extraTerms,
+				trunk:      &trCopy,
+				connMain:   connectedMainOf(newAlloc),
+				ws:         newWS,
+				score:      sc,
+				maxSetPts:  maxS,
 			}
 		}
 	}
@@ -1930,11 +1943,12 @@ func (g *Graph) solveWeaponSetsCore(
 			trCopy.TotalPoints = len(newAlloc)
 			sc, maxS := scoreCandidate(&trCopy, best.ws)
 			best = &wsCandidate{
-				trunk:     &trCopy,
-				connMain:  connectedMainOf(newAlloc),
-				ws:        best.ws,
-				score:     sc,
-				maxSetPts: maxS,
+				extraTerms: best.extraTerms,
+				trunk:      &trCopy,
+				connMain:   connectedMainOf(newAlloc),
+				ws:         best.ws,
+				score:      sc,
+				maxSetPts:  maxS,
 			}
 		}
 	}
@@ -1955,6 +1969,30 @@ func (g *Graph) solveWeaponSetsCore(
 		for _, a := range cand.trunk.Allocated {
 			if !g.IsCondSatisfied(a, mainMap) {
 				return false
+			}
+		}
+		if len(mainMap) != len(cand.trunk.Allocated) {
+			return false
+		}
+		for id := range mainPref {
+			if !mainMap[id] {
+				return false
+			}
+		}
+		seen := cloneBoolMap(mainMap)
+		for _, k := range allowedSetKeys {
+			inSet := map[string]bool{}
+			for _, id := range cand.ws[k] {
+				if seen[id] || g.isGlobalOnlyNode(id) {
+					return false
+				}
+				seen[id] = true
+				inSet[id] = true
+			}
+			for id := range setTargets[k] {
+				if !mainMap[id] && !inSet[id] {
+					return false
+				}
 			}
 		}
 		conn := connectedMainOf(cand.trunk.Allocated)
@@ -2006,6 +2044,41 @@ func (g *Graph) solveWeaponSetsCore(
 		}
 	}
 
+	if !verifyCandidateIntegrity(best) {
+		// A remote point is paid for but cannot anchor or overlap a branch.
+		// Reconnect only the conflicting points. Each retry shrinks eligibility.
+		blocked := map[string]bool{}
+		for _, candidate := range []*wsCandidate{best, seed0} {
+			if candidate == nil {
+				continue
+			}
+			near := map[string]bool{}
+			for _, list := range candidate.ws {
+				for _, id := range list {
+					near[id] = true
+					for _, v := range g.Adj[id] {
+						near[v] = true
+					}
+				}
+			}
+			for _, id := range candidate.trunk.RemoteAllocated {
+				if near[id] {
+					blocked[id] = true
+				}
+			}
+		}
+		var eligible []string
+		for _, id := range req.RemoteEligible {
+			if !blocked[id] {
+				eligible = append(eligible, id)
+			}
+		}
+		if len(eligible) >= len(req.RemoteEligible) {
+			return nil, nil, ErrUnreachableTarget
+		}
+		req.RemoteEligible = eligible
+		return g.solveWeaponSetsCore(ctx, req, onProgress)
+	}
 	if best.score.overflow > 0 {
 		for _, k := range allowedSetKeys {
 			if len(best.ws[k]) > budget {
