@@ -151,7 +151,7 @@ func findWorkspaceRoot() string {
 			cur = parent
 		}
 	}
-	return `f:\GPT`
+	return "."
 }
 
 func resolveSolverDir(customSolverDir string) string {
@@ -160,6 +160,17 @@ func resolveSolverDir(customSolverDir string) string {
 	}
 	if v := strings.TrimSpace(os.Getenv("POE2_PASSIVE_SOLVER_DIR")); v != "" {
 		return v
+	}
+	if exe, err := os.Executable(); err == nil {
+		return localSolverDir(filepath.Dir(exe))
+	}
+	return filepath.Join(findWorkspaceRoot(), defaultSolverDirRel)
+}
+
+func localSolverDir(bin string) string {
+	// A deployed CLI must never silently fall back to a different checkout.
+	if _, err := os.Stat(filepath.Join(bin, "resources")); err == nil || strings.EqualFold(filepath.Base(bin), "passive-solver") {
+		return filepath.Join(bin, "resources")
 	}
 	return filepath.Join(findWorkspaceRoot(), defaultSolverDirRel)
 }
