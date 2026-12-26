@@ -5799,6 +5799,20 @@ html[data-runtime="web"] .jewel-popover {
   }
 
   function solveWeaponSetsCoreJS(req, solverCtx) {
+    // Rerun the whole normalization, including prerequisites and budget checks.
+    // Every retry strictly reduces the number of exclusive targets.
+    const preferred = new Set((req.preferred || []).map(String));
+    for (;;) {
+      const out = tryWeaponSets(req, solverCtx);
+      if (!out.bridges) return out;
+      const before = preferred.size;
+      for (const id of out.bridges) preferred.add(id);
+      if (preferred.size === before) throw new Error("无法将武器组连接至主干。");
+      req = { ...req, preferred: Array.from(preferred) };
+    }
+  }
+
+  function tryWeaponSets(req, solverCtx) {
     const t0 = performance.now();
     const { tree, adj, classById, startNodeSet, edgeGeoTie, solveCore } = solverCtx;
     const cls = classById.get(req.classId);
@@ -6534,6 +6548,117 @@ html[data-runtime="web"] .jewel-popover {
     }
 
     if (!best) {
+      // Both original seeds failed. Find bridges while preferring any legal
+      // bypass to using another set's exclusive target.
+      const fallbackBase = req.keepAllocated ? connectedMainOf(keepMainList) : rootSet;
+      const shortestPathForFallback = (setKey, targetId) => {
+        if (fallbackBase.has(targetId)) return [];
+        const plannedBySet = {};
+        for (const sk of allowedSetKeys) {
+          plannedBySet[sk] = new Set([...fallbackBase, ...mainPref, ...setTargets[sk]]);
+        }
+        const plannedForK = plannedBySet[setKey] || new Set([...fallbackBase, ...mainPref]);
+        const canStep = (v) => {
+          if (!allowNode(v) || unwantedKeystones.has(v)) return false;
+          if (isCondSatisfiedJS(v, plannedForK)) return true;
+          const exK = lockedExclusive.get(v);
+          if (exK && exK !== setKey && plannedBySet[exK] && isCondSatisfiedJS(v, plannedBySet[exK])) {
+            return true;
+          }
+          return false;
+        };
+        if (!canStep(targetId)) return null;
+
+        const dist = new Map();
+        const prev = new Map();
+        const pq = [];
+        const pushPQ = (id, d) => {
+          pq.push({ id, d });
+          let i = pq.length - 1;
+          while (i > 0) {
+            const p = (i - 1) >> 1;
+            if (pq[p].d <= pq[i].d) break;
+            const tmp = pq[p];
+            pq[p] = pq[i];
+            pq[i] = tmp;
+            i = p;
+          }
+        };
+        const popPQ = () => {
+          const top = pq[0];
+          const last = pq.pop();
+          if (pq.length > 0) {
+            pq[0] = last;
+            let i = 0;
+            for (;;) {
+              const l = i * 2 + 1;
+              const r = l + 1;
+              let sm = i;
+              if (l < pq.length && pq[l].d < pq[sm].d) sm = l;
+              if (r < pq.length && pq[r].d < pq[sm].d) sm = r;
+              if (sm === i) break;
+              const tmp = pq[i];
+              pq[i] = pq[sm];
+              pq[sm] = tmp;
+              i = sm;
+            }
+          }
+          return top;
+        };
+
+        for (const b of Array.from(fallbackBase).sort()) {
+          dist.set(b, 0);
+          pushPQ(b, 0);
+        }
+        let found = false;
+        while (pq.length > 0) {
+          const cur = popPQ();
+          if (cur.d !== dist.get(cur.id)) continue;
+          if (cur.id === targetId) {
+            found = true;
+            break;
+          }
+          for (const v of adj.get(cur.id) || []) {
+            if (fallbackBase.has(v) || !canStep(v)) continue;
+            const tie = typeof edgeGeoTie === "function" ? Math.min(500, Math.max(0, edgeGeoTie(cur.id, v))) : 0;
+            let stepCost = 1000 + tie;
+            const exK = lockedExclusive.get(v);
+            if (exK && exK !== setKey) {
+              stepCost += 1e9;
+            } else if (allGlobalOnly.has(v) && !mainPref.has(v)) {
+              stepCost += 1e12;
+            }
+            const nd = cur.d + stepCost;
+            if (!dist.has(v) || nd < dist.get(v)) {
+              dist.set(v, nd);
+              prev.set(v, cur.id);
+              pushPQ(v, nd);
+            }
+          }
+        }
+        if (!found) return null;
+        const path = [];
+        let cur = targetId;
+        while (cur && !fallbackBase.has(cur)) {
+          path.push(cur);
+          cur = prev.get(cur);
+        }
+        path.reverse();
+        return path;
+      };
+
+      const bridges = new Set();
+      for (const key of activeKeys) {
+        for (const target of setTargets[key]) {
+          const path = shortestPathForFallback(key, target);
+          if (!path) continue;
+          for (const id of path) {
+            const owner = lockedExclusive.get(id);
+            if (owner && owner !== key) bridges.add(id);
+          }
+        }
+      }
+      if (bridges.size) return { bridges };
       throw seed0Err || new Error("武器组偏爱节点之间路径冲突且无绕行路线。");
     }
 
