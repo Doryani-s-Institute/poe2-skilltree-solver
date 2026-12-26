@@ -452,6 +452,24 @@ func (g *Graph) Solve(ctx context.Context, req SolveRequest, onProgress func(Pro
 	if err := g.validateRequest(req); err != nil {
 		return nil, err
 	}
+	cap := req.PointCap
+	if cap == 0 {
+		cap = g.MaxPoints
+	}
+	if cap == 0 {
+		cap = 123
+	}
+	res, err := g.solveRoute(ctx, req, onProgress)
+	if err != nil {
+		return nil, err
+	}
+	if res.EffectivePoints > cap {
+		return nil, fmt.Errorf("路线需要 %d 点，超出预算 %d 点", res.EffectivePoints, cap)
+	}
+	return res, nil
+}
+
+func (g *Graph) solveRoute(ctx context.Context, req SolveRequest, onProgress func(ProgressUpdate)) (*SolveResult, error) {
 	if g.hasWeaponSetTargets(req) {
 		return g.solveWithWeaponSets(ctx, req, onProgress)
 	}
@@ -572,7 +590,7 @@ func (g *Graph) solveMaxJewels(ctx context.Context, req SolveRequest, onProgress
 		}
 	}
 	if baseRes.TotalPoints > pointCap {
-		pointCap = baseRes.TotalPoints + maxExtra*4
+		return nil, fmt.Errorf("寻孔基线需要 %d 点，超出预算 %d 点", baseRes.TotalPoints, pointCap)
 	}
 
 	baseJewelsSet := make(map[string]bool)
