@@ -1,0 +1,1 @@
+Edit the root VERSION, run `python tools/version.py --write`, then run `python tools/build_standalone_html.py`. The client version is independent of the game patch and the most recent published release.
