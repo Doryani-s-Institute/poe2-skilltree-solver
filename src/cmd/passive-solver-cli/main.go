@@ -169,7 +169,7 @@ func resolveSolverDir(customSolverDir string) string {
 
 func localSolverDir(bin string) string {
 	// A deployed CLI must never silently fall back to a different checkout.
-	if _, err := os.Stat(filepath.Join(bin, "resources")); err == nil || filepath.Base(bin) == "passive-solver" {
+	if _, err := os.Stat(filepath.Join(bin, "resources")); err == nil || strings.EqualFold(filepath.Base(bin), "passive-solver") {
 		return filepath.Join(bin, "resources")
 	}
 	return filepath.Join(findWorkspaceRoot(), defaultSolverDirRel)

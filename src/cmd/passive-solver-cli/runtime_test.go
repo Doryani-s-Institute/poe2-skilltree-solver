@@ -12,6 +12,10 @@ func TestLocalResourcePrecedence(t *testing.T) {
 	if localSolverDir(bin) != want {
 		t.Fatal("missing local assets fell back to another checkout")
 	}
+	mixed := filepath.Join(t.TempDir(), "test dir", "Passive-Solver")
+	if localSolverDir(mixed) != filepath.Join(mixed, "resources") {
+		t.Fatal("case-variant deployed directory fell back to another checkout")
+	}
 	if err := os.MkdirAll(want, 0755); err != nil {
 		t.Fatal(err)
 	}
