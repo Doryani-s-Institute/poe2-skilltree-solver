@@ -1,0 +1,8 @@
+{
+  "go": [
+    "poe2-passive-solver/internal/solver/TestRemoteDisjoint"
+  ],
+  "edge": [
+    "remote_disjoint.cjs"
+  ]
+}
