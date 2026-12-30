@@ -2,7 +2,7 @@
 "use strict";
 const el=id=>document.getElementById(id), box=el("sqDialog"), raw=el("sqRaw"), file=el("sqGear"),
  variant=el("sqVariant"), run=el("sqRun"), status=el("sqStatus"),
- pages={panel:el("sqPanel"),damage:el("sqDamagePanel"),spirit:el("sqSpirit"),hits:el("sqHits")};
+ pages={panel:el("sqPanel"),damage:el("sqDamagePanel"),spirit:el("sqSpirit")};
 let control, recent="", loadId=0;
 let pending, watched, polling=false;
 const sources=el("sqSources"),connect=el("sqConnect"),reconnect=el("sqReconnect");
@@ -71,99 +71,48 @@ function tab(key){
  for(const b of box.querySelectorAll("[data-sq]"))b.setAttribute("aria-pressed",String(b.dataset.sq===key));
  box.querySelector(".sq-main").scrollTop=0;
 }
-let counts=new Map(),rotationSource="";
 function showDamage(x,m){
  const p=pages.damage;
  p.replaceChildren();
- if(!m?.panel){
-  p.append(note(pages.panel.querySelector(".sq-note")?.textContent||"请先载入带侍从的角色。","sq-note"));
-  return;
- }
- const rows=SquireDPS.describe(x.actor,m);
- if(!rows.length){p.append(note("召唤侍从组中没有可计算的技能。","sq-note"));return}
- const name=r=>names[r.id]||r.name||r.id;
- const summary=node("div"),controls=node("div",null,"sq-choices"),hint=note("","sq-note");
- const inputs=[],totals=[],shares=[];
+ const unavailable=reason=>{p.append(note(reason,"sq-note"));return ""};
+ if(!m?.panel)return unavailable(pages.panel.querySelector(".sq-note")?.textContent||"请先载入带侍从的角色。");
+ const matches=m.skills.map((s,i)=>({s,i})).filter(({s})=>s.id==="VipersBitePlayer"&&s.state!=="disabled"&&!s.reason);
+ if(!matches.length)return unavailable("侍从没有启用毒蛇噬咬。请核对技能与武器组。");
+ if(matches.length!==1)return unavailable("有多颗毒蛇噬咬，请只启用需要查看的那一颗。");
+ const {s,i}=matches[0];
+ if(Object.keys(s.shortfall).length)return unavailable("侍从未满足毒蛇噬咬的属性需求。");
+ const row=x.actor.links.skills?.[i];
+ if(row?.id!==s.id||row.disabled||!row.viper||row.viper.level!==s.level)
+  return unavailable("无法取得毒蛇噬咬的完整两段伤害，请检查技能和武器。");
+ let values;
+ // A Lua nil is omitted in JSON. Only accept an absent off hand if the
+ // engine also confirmed a main-hand-only attack.
+ const viper=row.viper;
+ const single=s.attack_hands.length===1 && s.attack_hands[0]==="Weapon 1";
+ const segment=part=>single?{off:null,...part}:part;
+ try{values=SquireViper.render(p,{...viper,strike:segment(viper.strike),serpent:segment(viper.serpent)})}
+ catch{p.replaceChildren();return unavailable("毒蛇噬咬的伤害数据不完整，暂时无法显示。")}
+ if(x.equipmentWarning)p.prepend(note(x.equipmentWarning,"sq-warn"));
+ const mean=value=>value.toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2});
+ const label="打擊 "+mean(values.strike.average)+"　蝮蛇 "+mean(values.serpent.average);
  const overview=node("button",null,"sq-overview");
  overview.type="button";overview.onclick=()=>tab("damage");
+ overview.append(node("b",label),node("span","毒蛇噬咬 · 平均每次击中伤害 ›"));
  pages.panel.querySelector(".sq-player").after(overview);
- const list=table(["技能","平均伤害","次数 / 秒","命中 DPS","持续 DPS","单技能 DPS","循环次数","时间占比"],[]);
- const t=list.querySelector("table");
- function refresh(){
-  const weights=inputs.map(v=>v.valueAsNumber);
-  const result=SquireDPS.rotation(rows,weights);
-  const label="侍从总 DPS（估算）  "+fmt(result.dps)+(m.unknown.length?" · 词缀不全":"");
-  const active=rows.filter((r,i)=>result.shares[i]>0);
-  const title=active.length===1?"单技能 · "+name(active[0]):active.length?(counts.size?"自定义循环":"自动循环"):"请为至少一招填写次数";
-  summary.replaceChildren(stats([["侍从总 DPS（估算）",fmt(result.dps)],["命中 DPS",fmt(result.hit)],["持续 DPS",fmt(result.dot)],["每秒动作",fmt(result.rate)]]));
-  overview.replaceChildren(node("b",label),node("span",title+"　查看侍从伤害 ›"));
-  const dockLine=el("sqDockDamage");
-  if(dockLine)dockLine.textContent=label;
-  rows.forEach((r,i)=>{
-   shares[i].textContent=r.ready?fmt(result.shares[i]*100)+"%":"—";
-   totals[i].classList.toggle("sq-used",result.shares[i]>0);
-  });
-  hint.textContent=title+(result.seconds?" · 每轮 "+fmt(result.seconds)+" 秒，等待 "+fmt(result.wait)+" 秒。":"。")+
-   (!counts.size?"普通技能等次数轮用，冷却技能每轮一次。":"修改次数可调整循环，填 0 排除该招。");
- }
- function preset(i){
-  counts.clear();
-  rows.forEach((r,j)=>{
-   const value=Number(r.ready&&(i===-1||i===j));
-   counts.set(r.key,value);inputs[j].value=value;
-  });
-  refresh();
- }
- const more=[];
- const defaults=SquireDPS.automatic(rows);
- rows.forEach((r,i)=>{
-  const tr=t.insertRow(),field=node("input");
-  const cell=text=>{const c=tr.insertCell();c.textContent=text;return c};
-  const title=name(r)+" · "+r.level+" 级";
-  cell(title).append(node("small",r.reason||(r.attack?"攻击":r.spell?"施法":"动作")+(r.cooldown>0?" · 冷却 "+fmt(r.cooldown)+" 秒":"" )));
-  for(const value of [r.average_damage,r.rate,r.hit_dps,r.dot_dps,r.dps])cell(r.ready?fmt(value):"—");
-  field.type="number";field.min="0";field.max="999";field.step="1";field.disabled=!r.ready;
-  field.setAttribute("aria-label",title+"循环次数");
-  field.onchange=()=>{if(!field.value)field.value=0};
-  field.value=r.ready?(counts.get(r.key)??(counts.size?0:defaults[i])):0;
-  field.oninput=()=>{
-   const n=Math.max(0,Math.min(999,Math.floor(field.valueAsNumber||0)));
-   if(field.value!=="")field.value=n;
-   rows.forEach((row,j)=>counts.set(row.key,inputs[j].valueAsNumber||0));
-   refresh();
-  };
-  inputs.push(field);cell("").append(field);shares.push(cell(""));totals.push(tr);
-  if(r.ready){
-   const only=node("button","只用"+name(r),"ctrl-btn");
-   only.onclick=()=>preset(i);controls.append(only);
-   const pct=n=>Number.isFinite(n)?fmt(n)+"%":"—";
-   more.push([name(r),pct(r.hit_chance),pct(r.crit),fmt(r.hands?.MainHand?.average),fmt(r.hands?.OffHand?.average),fmt(r.action_rate??r.rate),fmt(r.hit_rate??r.rate)]);
-  }
- });
- const auto=node("button","自动循环","ctrl-btn primary-gold");
- auto.onclick=()=>{counts.clear();inputs.forEach((v,i)=>v.value=defaults[i]);refresh()};
- controls.prepend(auto);
- const equal=node("button","各用一次","ctrl-btn");equal.onclick=()=>preset(-1);controls.append(equal);
- const details=node("details");
- details.append(node("summary","攻速、命中率、暴击与双手平均伤害"),table(["技能","命中率","暴击率","主手","副手","攻速 / 施速","命中频率"],more));
- if(x.equipmentWarning)p.append(note(x.equipmentWarning,"sq-warn"));
- p.append(summary,list,controls,hint,details,
-  note("按双方在增益范围内估算。次数 / 秒已计入冷却，平均伤害已计入命中率，单技能 DPS 包含内核计算的命中与持续伤害。循环允许穿插冷却，持续伤害按动作时间加权。未模拟侍从 AI、跨技能异常叠层和额外穿刺拔出。"),
+ p.append(note("双持时，先分别计算主副手的暴击期望，再取两手平均。两段独立显示，不叠加。按双方在增益范围内计算，不计敌人防御、孤立加成和中毒。"),
   note(x.equipmentNote||"使用手动载入的侍从装备。"));
- refresh();
- return overview.querySelector("b").textContent;
+ return label;
 }
 function intro(){
  const div=node("div",null,"sq-intro");
- div.append(node("h3","粘贴角色码，自动计算侍从伤害"),
+ div.append(node("h3","粘贴角色码，查看毒蛇噬咬面板"),
   note("优先使用角色码内绑定的侍从装备，其次匹配本机 PoB2 缓存。"),
   note(window.mygo?.call?"换装后，在 PoB2 重新导入装备与技能。此窗口打开时会自动检查更新。":
     window.showOpenFilePicker?"首次使用本机缓存，请在「侍从装备」中关联 poe_api_response.json。已授权时会自动读取。":"浏览器无法自动关联本地文件，可在「侍从装备」中选择配套 JSON。","sq-note"),
   note("可在左侧切换玩家装备，分别比较卸鞋、卸甲和只关三旗的结果。"));
  pages.panel.replaceChildren(div);
- pages.damage.replaceChildren(note("导入完整角色后查看侍从各技能伤害与循环。"));
+ pages.damage.replaceChildren(note("载入角色后查看毒蛇噬咬的打擊与蝮蛇面板。"));
  pages.spirit.replaceChildren(note("载入角色后，可查看各组精魂保留和模拟关闭方案。"));
- pages.hits.replaceChildren(note("请先载入角色和侍从装备。独立攻击事件需要明确使用手、物理伤害和目标状态。"));
 }
 function message(t,error=false){status.textContent=t;status.toggleAttribute("data-error",error)}
 function reset(){
@@ -200,7 +149,6 @@ function showPanel(x,m){
  if(x.equipmentNote&&m?.panel)p.append(note(x.equipmentNote,"sq-note"));
  if(!m?.panel){
   p.append(note(m?.reason||a?.error||a?.links?.error||(!x.index?"当前武器组未确认唯一启用的召喚侍從。":x.weapon!==x.selected?"主技能与当前武器组不一致。":x.equipmentNote||"未匹配到侍从装备，请核对 PoB2 缓存。"),"sq-note"));
-  pages.hits.replaceChildren(note("缺少可核对的侍从面板，暂不计算战斗事件。"));
   return false;
  }
  const {speed,squire:s,player:o,legacy}=m.panel;
@@ -216,46 +164,6 @@ function showPanel(x,m){
  p.append(note("按双方在增益范围内试算。旗帜等级与移速为独立模型，未建模的击杀、黑暗和血印效果不计入战斗。"));
  return true;
 }
-function showHits(m){
- const p=pages.hits,skills=m.skills.filter(s=>s.hit&&!s.reason&&arr(s.attack_hands).length&&!Object.keys(s.shortfall).length&&s.state!=="disabled");
- p.replaceChildren();
- if(!skills.length||!m.terms.some(t=>["weapon_hit_impale_stacks","weapon_ambush_hit_inflict_bleeding"].includes(t.code))){
-   p.append(note("未找到可用的独立武器命中和对应穿刺或伏击流血词缀。","sq-note"));return;
- }
- const events=[],form=node("div",null,"sq-fields"),checks=node("div",null,"sq-choices"),buttons=node("div",null,"sq-choices"),out=node("div",null,"sq-grid");
- function field(t,id,elem){const lab=node("label",t);elem.id=id;lab.append(elem);form.append(lab);return elem}
- const skill=field("技能","sqSkill",node("select")),weapon=field("使用手","sqHand",node("select")),damage=field("减免前物理","sqDamage",node("input"));
- damage.type="number";damage.min="0";damage.placeholder="不含拔出";
- skills.forEach(s=>skill.add(new Option(names[s.id]||s.id,s.id)));
- skill.onchange=()=>{weapon.replaceChildren();skills[skill.selectedIndex].attack_hands.forEach(w=>weapon.add(new Option(hand[w],w)))};skill.onchange();
- const flags={};
- for(const [k,label] of [["hit","命中"],["ambushing","伏击破隐"],["poisoned","已中毒"],["moving","目标移动"],["aggravated","新流血加剧"]]){
-  const l=node("label"),input=node("input");input.type="checkbox";input.id="sq-"+k;input.checked=k==="hit";flags[k]=input;l.append(input,label);checks.append(l);
- }
- const add=node("button","添加独立攻击","ctrl-btn primary-gold"),undo=node("button","撤销上一步","ctrl-btn"),clear=node("button","清空序列","ctrl-btn"),err=note("","sq-warn");
- add.id="sqAdd";undo.id="sqUndo";buttons.append(add,undo,clear);
- function render(steps){
-   err.textContent="";out.replaceChildren();undo.disabled=clear.disabled=!events.length;
-   if(!steps.length)return;
-   const last=steps.at(-1);
-   out.append(stats([["当前层数",last.after],["本击拔出",fmt(last.extracted)],["最强流血 / 秒",fmt(last.strongest_active_bleed_per_second)]]),
-    table(["手 / 物理","层数","每层储存","拔出","毒爆","总回复","新增流血 / 秒"],steps.map((s,i)=>[hand[s.hand]+" "+fmt(events[i].physical),s.before+" → "+s.after,fmt(s.stored_each),fmt(s.extracted),fmt(s.explosion),fmt(s.recovery_total),fmt(s.bleed_per_second)])),
-    note("本击减免前物理 "+fmt(last.physical_before_mitigation)+"，拔出计入流血基数时本击流血为 "+fmt(last.bleed_with_extracted_basis_per_second)+"/秒（待确认）。敌人禁回"+(last.enemy_recovery_blocked?"已触发":"未触发")+"。"));
- }
- add.onclick=()=>{
-  try{
-   if(!damage.value.trim()||!Number.isFinite(damage.valueAsNumber)||damage.valueAsNumber<0)throw Error("请填写非负的减免前物理伤害。");
-   const event={skill:skill.value,hand:weapon.value,physical:damage.valueAsNumber,separate_hit:true,other_can_impale:false};
-   for(const [k,v] of Object.entries(flags))event[k]=v.checked;
-   const result=SquireCombat.resolve(m,events.concat(event));events.push(event);render(result.steps);
-   flags.ambushing.checked=false;
-  }catch(e){err.textContent=e.message}
- };
- undo.onclick=()=>{events.pop();render(events.length?SquireCombat.resolve(m,events).steps:[])};
- clear.onclick=()=>{events.length=0;render([])};render([]);
- p.append(note("只添加同一非玩家目标上的独立攻击。不要把双手同击拆开。假设没有其他穿刺来源，事件间效果不过期。","sq-note"),form,checks,buttons,err,out,
-   note("按武器词缀和输入的目标状态逐击试算。流血基准 8 秒，仅取最强一份。移动或加剧最多翻倍。该序列独立试算，不计入侍从总 DPS。"));
-}
 // Bind only a full, explicitly imported role to this canvas, never a saved
 // tree of the same name. The dock survives closing the modal.
 const dock=el("sqDock"),link=el("sqLink"),stop=el("sqStop");
@@ -268,7 +176,6 @@ function details(x){
  const m=SquireReview.prepare(x);
  showSpirit(x);
  const ok=showPanel(x,m);
- if(rotationSource!==raw.value){counts.clear();rotationSource=raw.value}
  const label=showDamage(x,m);
  sourceControls();
  if(!file.files.length && x.equipmentStamp!==undefined && (window.mygo?.call||SquireGear.status()==="ready")){
@@ -276,10 +183,9 @@ function details(x){
  }else watched=null;
  sources.open=!!((x.index||x.equipmentStamp!==undefined)&&!m?.panel);
  if(ok&&m.unknown.length){
-  const warning="以下词缀未完整识别，面板仅供估算，穿刺与流血试算已暂停。"+m.unknown.map(t=>(hand[t.slot]||t.slot)+" · "+t.text).join("、");
+  const warning="以下词缀未完整识别，面板仅供估算。"+m.unknown.map(t=>(hand[t.slot]||t.slot)+" · "+t.text).join("、");
   for(const page of [pages.panel,pages.damage])page.prepend(note(warning,"sq-warn"));
-  pages.hits.replaceChildren(note(warning,"sq-note"));
- }else if(ok)showHits(m);
+ }
  const owner=m?.panel?.player||x.player;
  pages.panel.prepend(note("玩家　力量 "+fmt(x.player?.Str)+"　敏捷 "+fmt(x.player?.Dex)+"　智慧 "+fmt(x.player?.Int)+"　魔力 "+fmt(x.player?.Mana)));
  if(!ok)pages.panel.append(table(["玩家","面板"],[["生命",owner?.Life],["能量护盾",owner?.EnergyShield],["护甲",owner?.Armour],["闪避",owner?.Evasion],["火焰抗性",owner?.FireResist],["冰冷抗性",owner?.ColdResist],["闪电抗性",owner?.LightningResist],["混沌抗性",owner?.ChaosResist]].map(([label,n])=>[label,fmt(n)])));
@@ -299,7 +205,6 @@ function detach(){
  run.textContent="重新计算";
 }
 function unbind(){
- counts.clear();rotationSource="";
  detach();recent="";file.value="";raw.value="";variant.value="as-is";
  el("sqRoleName").textContent="未选文件";el("sqGearName").textContent="自动匹配";
  reset();
@@ -431,7 +336,7 @@ async function calculate(){
  if(!window.PoB2Core?.squire){message("当前版本缺少侍从内核，请使用配套的完整离线网页。",true);return}
  reset();const id=loadId;control=new AbortController();const signal=control.signal;
  run.textContent="取消计算";
- pages.panel.replaceChildren(note("正在匹配装备并计算伤害，首次加载可能需要一些时间。","sq-note"));
+ pages.panel.replaceChildren(note("正在匹配装备并计算游戏面板，首次加载可能需要一些时间。","sq-note"));
  const timer=setTimeout(()=>{if(id===loadId)control?.abort()},120000);
  try{
   const f=file.files[0];
@@ -490,7 +395,7 @@ async function authorize(restore){
 }
 connect.onclick=()=>authorize(false);
 reconnect.onclick=()=>authorize(true);
-el("sqClear").onclick=()=>{counts.clear();rotationSource="";replaceSource();raw.value="";variant.value="as-is";raw.focus()};
+el("sqClear").onclick=()=>{replaceSource();raw.value="";variant.value="as-is";raw.focus()};
 el("sqClose").onclick=()=>box.close();
 box.onclose=()=>{clearTimeout(pending);if(control)reset();else if(link.disabled)++loadId};
 box.addEventListener("keydown",e=>e.stopPropagation());
