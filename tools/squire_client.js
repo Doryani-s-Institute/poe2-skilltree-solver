@@ -1,5 +1,5 @@
-  squire:async(raw,gear,progress,signal,variant="as-is")=>{
-   const xml=await character(raw,signal);
+  squire:async(raw,gear,progress,signal,variant="as-is",live=null)=>{
+   let xml=await character(raw,signal);
    const q={sq:1};
    if(gear){
     if(gear.schema!=="pob-bridge.squire.v1"||gear.partial||gear.historical||!Array.isArray(gear.squire)||gear.squire.length!==6)
@@ -18,7 +18,11 @@
     q.level=Number(new DOMParser().parseFromString(xml,"application/xml").querySelector("Build").getAttribute("level"));
     if(gear.level!=null&&gear.level!==q.level)throw Error("快照与角色等级不匹配。");
    }
-   if(!variant||variant==="as-is")return run(xml,q,progress,signal);
+   // Authenticate the unmodified role before applying the in-memory tree delta.
+   signal?.throwIfAborted();
+   if(live)xml=host.SquireTree.apply(xml,live.initial,live.current);
+   const execute=text=>live?live.session.submit(text,q,progress,signal):run(text,q,progress,signal);
+   if(!variant||variant==="as-is")return execute(xml);
    const doc=new DOMParser().parseFromString(xml,"application/xml"),items=doc.querySelector("Items"),skills=doc.querySelector("Skills");
    const active=(parent,tag,attr)=>[...parent.children].find(e=>e.tagName===tag&&e.getAttribute("id")===(parent.getAttribute(attr)||"1"))||parent;
    if(!items||!skills)throw Error("缺少角色装备或技能组");
@@ -39,5 +43,5 @@
     for(const g of targets)if(variant==="flags")g.setAttribute("enabled","false");else g.remove();
     if(main)build.setAttribute("mainSocketGroup",String(groups.filter(g=>g.parentNode===gset).indexOf(main)+1));
    }
-   return run(new XMLSerializer().serializeToString(doc),q,progress,signal);
+   return execute(new XMLSerializer().serializeToString(doc));
   },

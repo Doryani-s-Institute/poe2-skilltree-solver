@@ -126,6 +126,8 @@
 
     return {
       buildName,
+      fullCharacter:!!rootEl.querySelector("Skills") && rootEl.tagName==="PathOfBuilding2",
+      choices:global.SquireTree?.readChoices(spec)||{},
       classId,
       ascendClassId,
       className,

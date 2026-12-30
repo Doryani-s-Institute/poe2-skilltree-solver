@@ -33,11 +33,30 @@ with zipfile.ZipFile(io.BytesIO(base64.b64decode(payload))) as inp, zipfile.ZipF
             put("squire/"+name,translate((overlay/name).read_bytes()))
         if name=='browser.lua':
             host=data.decode()
+            # A worker is private to a character. Each Lua state owns one immutable
+            # engine flavour (stock player or isolated squire). Rebuild the BUILD
+            # mode from XML; never reuse items, active spec or previous outputs.
+            host=replace(host,'  dofile("Launch.lua")','  if not WEB_BOOTED then\n  dofile("Launch.lua")')
+            host=replace(host,'  mainObject.main:SetMode("BUILD", false, "RouteA_Calc", xmlText)',
+                '  WEB_BOOTED=true\n  end\n  mainObject.main:SetMode("BUILD", false, "RouteA_Calc", xmlText)')
             parts=[read(bridge/('pob_'+k+'.lua')) for k in ('coverage','resources','activity','squire_links','squire_actor')]
             parts[-1]=parts[-1].replace('package.loaders','package.searchers')
+            # Actor probes require the full MAIN perform pass, not the UI,
+            # FullDPS, other skill costs or CALCS. Stock player remains untouched.
+            parts[-1]=replace(parts[-1],"    build.buildFlag=true\n    mainObject:OnFrame()", """
+    local calcTab=build.calcsTab
+    wipeGlobalCache()
+    for _,node in pairs(build.spec.nodes) do node.finalModList=node.modList end
+    local primary=calcTab.calcs.initEnv(build,"MAIN")
+    calcTab.calcs.perform(primary)
+    calcTab.mainEnv=primary
+    calcTab.mainOutput=primary.player.output""")
             add='\n'.join(parts)+'\n'+read(Path(__file__).with_name('squire_endpoint.lua'))
             host=replace(host,'local function browser_calc()',add+'\nlocal function browser_calc()')
             host=replace(host,'  if WEB_RANK then','  if WEB_SQUIRE then return webSquire(xml) end\n  if WEB_RANK then')
+            host=replace(host,'  local original, used = loadfile, {}','  local used=WEB_OVERLAYS or {}\n  if not WEB_OVERLAYS then\n  local original=loadfile')
+            host=replace(host,'  local build,err = bootstrap_build(xml)','  WEB_OVERLAYS=used\n  end\n  local build,err = bootstrap_build(xml)')
+            host=replace(host,'  if WEB_SQUIRE then return webSquire(xml) end','  if WEB_SQUIRE then WEB_AGAIN=browser_calc; return webSquire(xml) end')
             data=host.encode()
         if name.endswith('.zip'):out.writestr(zipfile.ZipInfo(name),data)
         else:put(name,data)
@@ -54,6 +73,25 @@ worker=replace(worker,'  if(data.query) {','''  if(data.query?.sq) {
    self.postMessage({out});return;
   }
   if(data.query) {'''.replace('__MANIFEST__',json.dumps(dict.fromkeys(manifest,True))))
+# Keep WASM files and loaded Lua modules while the character's panel is active.
+worker=replace(worker,'  self.WEB_WASM=binary(data.wasm);','''  if(!self.ready){
+  self.WEB_WASM=binary(data.wasm);''')
+worker=replace(worker,'  const out=await runPoB(vm,factory,files,data.xml,data.query,progress);','''  self.ready={vm,factory,files};
+  }
+  const {vm,factory,files}=self.ready;
+  const out=await runPoB(vm,factory,files,data.xml,data.query,progress);
+  self.ready.files={};''')
+worker=replace(worker,' const L=vm.luaL_newstate();',''' const states=self.luaStates ||= {};
+ const old=query?.sq && states[query.sq];
+ if(old){
+   vm.lua_settop(old,0);
+   vm.lua_getglobal(old,"WEB_AGAIN");
+   if(vm.lua_pcallk(old,0,1,0,0,null))throw Error(vm.lua_tolstring(old,-1,null));
+   return JSON.parse(vm.lua_tolstring(old,-1,null));
+ }
+ const L=vm.luaL_newstate();''')
+worker=replace(worker,'finally{vm.lua_close(L)}','finally{if(query?.sq)states[query.sq]=L;else vm.lua_close(L)}')
+core=replace(core,' host.PoB2Core=Object.freeze({',read(Path(__file__).with_name('squire_session.js'))+'\n host.PoB2Core=Object.freeze({squireSession,')
 core=core[:i]+json.dumps(worker,ensure_ascii=False)+core[end:idx]+json.dumps(base64.b64encode(files.getvalue()).decode())+core[last:]
 core=replace(core,'  calc:(raw,progress,signal)=>',read(Path(__file__).with_name("squire_client.js"))+'\n  calc:(raw,progress,signal)=>')
 assert '</script' not in core.lower()

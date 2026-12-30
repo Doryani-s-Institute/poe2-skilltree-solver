@@ -119,7 +119,132 @@ function showHits(m){
  p.append(note("只添加同一非玩家目标上的独立攻击。不要把双手同击拆开。假设没有其他穿刺来源，事件间效果不过期。","sq-note"),form,checks,buttons,err,out,
    note("按武器词缀和输入的目标状态逐击试算。流血基准 8 秒，仅取最强一份。移动或加剧最多翻倍。未模拟 AI、实际减伤或总 DPS。"));
 }
+// Bind only a full, explicitly imported role to this canvas, never a saved
+// tree of the same name. The dock survives closing the modal.
+const dock=el("sqDock"),link=el("sqLink"),stop=el("sqStop");
+let binding=null;
+function liveStatus(text,error=false){
+ dock.replaceChildren(node("b","角色联动"),node("span",text));
+ dock.dataset.state=error?"error":"busy";
+}
+function details(x){
+ const m=SquireReview.prepare(x);
+ showSpirit(x);
+ const ok=showPanel(x,m);
+ if(ok)showHits(m);
+ const owner=m?.panel?.player||x.player;
+ pages.panel.prepend(note("玩家　力量 "+fmt(x.player.Str)+"　敏捷 "+fmt(x.player.Dex)+"　智慧 "+fmt(x.player.Int)+"　魔力 "+fmt(x.player.Mana)));
+ if(!ok)pages.panel.append(table(["玩家","面板"],[["生命",owner.Life],["能量护盾",owner.EnergyShield],["护甲",owner.Armour],["闪避",owner.Evasion],["火焰抗性",owner.FireResist],["冰冷抗性",owner.ColdResist],["闪电抗性",owner.LightningResist],["混沌抗性",owner.ChaosResist]].map(([label,n])=>[label,fmt(n)])));
+ return m;
+}
+function detach(){
+ el("sqRecent").disabled=!recent;
+ if(binding){
+   binding.scheduler.dispose();
+   binding.session.close();
+   binding=null;
+ }
+ dock.hidden=true;stop.hidden=true;link.hidden=false;run.disabled=false;
+ link.textContent="联动画布";
+ run.textContent="计算面板";
+}
+function unbind(){
+ detach();recent="";file.value="";raw.value="";variant.value="as-is";
+ el("sqRoleName").textContent="未选文件";el("sqGearName").textContent="可选";
+ reset();
+}
+function change(plan,immediate=false){
+ if(!binding)return;
+ const current=SquireTree.capture(plan);
+ const key=JSON.stringify(current);
+ if(binding.key===key&&!immediate)return;
+ binding.key=key;
+ binding.scheduler.update(key,current,immediate);
+}
+function startLive(initial,plan){
+ detach();reset();
+ const source=raw.value,mode=variant.value,f=file.files[0];
+ el("sqRecent").disabled=true;
+ const session=PoB2Core.squireSession();
+ const scheduler=SquireLive.create({
+  delay:380,
+  async run(current,signal){
+   if(f?.size>4*1024*1024)throw Error("装备文件超过 4 MB。");
+   let gear=null;
+   if(f){try{gear=JSON.parse(await f.text())}catch{throw Error("请检查装备 JSON。")}}
+   if(f&&!gear)throw Error("请检查装备 JSON。");
+   signal.throwIfAborted();
+   const timeout=AbortSignal.timeout(150000);
+   try{
+    return await PoB2Core.squire(source,gear,null,AbortSignal.any([signal,timeout]),mode,{initial,current,session});
+   }catch(e){if(timeout.aborted)throw Error("联动计算超时，请重试。");throw e}
+  },
+  notify({state,value:x,error}){
+   if(state==="idle")return;
+   run.textContent="重算中…";run.disabled=true;
+   if(state==="pending"||state==="running"){
+    const msg=state==="pending"?"天赋已变更，等待重算…":"正在重算当前天赋…";
+    for(const page of Object.values(pages))page.replaceChildren(note(msg));
+    liveStatus(msg);message(msg);return;
+   }
+   run.textContent="重新计算";run.disabled=false;
+   if(state==="error"){
+    session.close();
+    const reason=String(error?.message||"联动计算失败").slice(0,210);
+    for(const page of Object.values(pages))page.replaceChildren(note(reason,"sq-warn"));
+    liveStatus("重算失败，点击查看",true);message(reason,true);return;
+   }
+   const m=details(x),o=m?.panel?.player||x.player,s=m?.panel?.squire;
+   const trial=SquireReview.ledger(x).trial;
+   dock.replaceChildren(node("b","角色联动 · "+variant.selectedOptions[0].textContent),
+    node("span","玩家　生命 "+fmt(o.Life)+"　力量 "+fmt(x.player.Str)),
+    node("span","护盾 "+fmt(o.EnergyShield)+"　精魂"+(trial?"试算 ":" ")+fmt(trial?.remaining??x.spirit.remaining)),
+    node("span",s?"侍从　力量 "+fmt(x.actor.attributes.Str)+"　护甲 "+fmt(s.Armour):"侍从面板不可用 · 点击查看"));
+   dock.dataset.state="ready";
+   message("已同步画布　·　等级 "+x.level+"　·　角色武器组 "+x.weapon+"　·　"+variant.selectedOptions[0].textContent);
+  }
+ });
+ binding={scheduler,session,initial};
+ dock.hidden=false;stop.hidden=false;link.hidden=true;
+ change(plan,true);
+}
+function attach(text,plan){
+ if(!text)return;
+ recent=raw.value=text;
+ el("sqRoleName").textContent="当前导入角色";
+ const initial=SquireTree.capture(plan);
+ startLive(initial,plan);
+}
+function restart(){
+ if(binding)startLive(binding.initial,window.squireCanvas.plan());
+}
+window.squirePanels={unbind,attach,change};
+dock.onclick=()=>el("btnSquire").click();
+stop.onclick=()=>{detach();reset();el("sqRecent").disabled=!recent;message("已停止联动。")};
+link.onclick=async()=>{
+ const source=raw.value;
+ if(source.length>10000000||/<!DOCTYPE|<!ENTITY/.test(source)){message("不支持此角色输入。",true);return}
+ if(!source.trim()){message("请先载入完整 PoB2 角色。",true);return}
+ const token=++loadId;
+ control?.abort();control=null;run.textContent="计算面板";
+ link.disabled=true;
+ try{
+   if(source===recent&&window.squireCanvas.initial()){
+     startLive(window.squireCanvas.initial(),window.squireCanvas.plan());
+   }else{
+     const pob=await Poe2PoBCodec.decodePoBInBrowser(source);
+     if(token!==loadId||!box.open)return;
+     if(pob.treeVersion!=="1_0")throw Error("需要 1_0 天赋树。");
+     if(!pob.fullCharacter)throw Error("需要含技能的完整 PoB2 角色。");
+     window.squireCanvas.load(pob,source);
+   }
+ }catch(e){message(e.message,true)}
+ finally{link.disabled=false}
+};
+window.addEventListener("pagehide",()=>{if(binding)binding.session.close()});
+
 async function calculate(){
+ if(binding){restart();return}
  if(control){reset();message("已取消。");return}
  if(!raw.value.trim()){message("请先选择 XML 或粘贴完整角色码。",true);raw.focus();return}
  if(!window.PoB2Core?.squire){message("当前版本缺少侍从内核，请使用配套的完整离线网页。",true);return}
@@ -134,10 +259,8 @@ async function calculate(){
   if(signal.aborted||id!==loadId)return;
   const x=await PoB2Core.squire(raw.value,gear,t=>{if(id===loadId)message(t)},signal,variant.value);
   if(id!==loadId)return;
-  const m=SquireReview.prepare(x);
-  showSpirit(x);
-  if(showPanel(x,m)){showHits(m);tab("panel")}else tab("spirit");
-  message("等级 "+x.level+"　·　武器组 "+x.weapon+"　·　"+variant.selectedOptions[0].textContent+(m?.panel?"":"。仅有精魂结果，详见侍从面板。"));
+  const m=details(x);tab("panel");
+  message("等级 "+x.level+"　·　武器组 "+x.weapon+"　·　"+variant.selectedOptions[0].textContent+(m?.panel?"":"。仅有玩家与精魂结果。"));
   if(matchMedia("(max-width:740px)").matches)box.querySelector(".sq-main").scrollIntoView({block:"start"});
  }catch(e){if(id===loadId){intro();message(signal.aborted?"计算超时，请检查输入后重试。":String(e.message).slice(0,230),true)}}
  finally{clearTimeout(timer);if(id===loadId){control=null;run.textContent="计算面板"}}
@@ -145,23 +268,23 @@ async function calculate(){
 box.querySelectorAll("[data-sq]").forEach(b=>b.onclick=()=>tab(b.dataset.sq));
 el("btnSquire").onclick=()=>{
  const now=window.squireImportedBuild?.()||"";
- el("sqRecent").disabled=!now;
+ el("sqRecent").disabled=!now || !!binding;
  if(recent!==now){raw.value=now;recent=now;file.value="";el("sqRoleName").textContent=now?"当前导入角色":"未选文件";el("sqGearName").textContent="可选";reset()}
  box.showModal();
 };
 el("sqRecent").onclick=()=>{raw.value=recent;el("sqRoleName").textContent="当前导入角色";reset()};
 el("sqXML").onchange=async function(){
- const f=this.files[0];if(!f)return;reset();const id=loadId;raw.value="";this.value="";
+ const f=this.files[0];if(!f)return;detach();reset();const id=loadId;raw.value="";this.value="";
  try{if(f.size>10000000)throw Error("角色文件过大。");const text=await f.text();if(id===loadId){raw.value=text;el("sqRoleName").textContent=f.name}}
  catch(e){if(id===loadId)message(e.message,true)}
 };
-raw.oninput=()=>{reset();el("sqRoleName").textContent="手动输入"};
-file.onchange=()=>{reset();el("sqGearName").textContent=file.files[0]?.name||"可选"};
+raw.oninput=()=>{detach();reset();el("sqRoleName").textContent="手动输入"};
+file.onchange=()=>{if(binding)restart();else reset();el("sqGearName").textContent=file.files[0]?.name||"可选"};
 el("sqRemove").onclick=()=>{file.value="";file.onchange()};
-variant.onchange=reset;run.onclick=calculate;
-el("sqClear").onclick=()=>{raw.value="";file.value="";variant.value="as-is";file.onchange();el("sqRoleName").textContent="未选文件"};
+variant.onchange=()=>binding?restart():reset();run.onclick=calculate;
+el("sqClear").onclick=()=>{detach();raw.value="";file.value="";variant.value="as-is";file.onchange();el("sqRoleName").textContent="未选文件"};
 el("sqClose").onclick=()=>box.close();
-box.onclose=()=>{if(control)reset()};
+box.onclose=()=>{if(control)reset();else if(link.disabled)++loadId};
 box.addEventListener("keydown",e=>e.stopPropagation());
 intro();
 })();

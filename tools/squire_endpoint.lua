@@ -1,7 +1,12 @@
 local function webSquire(xml)
   local data=assert(io.open("/tmp/query.json","rb")):read("*a")
   local q=require("dkjson").decode(data)
-  if q.sq==2 then return POB2_SQUIRE(xml,data) end
+  if q.sq==2 then
+    -- A fresh VM starts without scenario callbacks. Warm revisions must also
+    -- measure the native actor before applying either direction of presence.
+    POB_SQUIRE_SKIP,POB_SQUIRE_TRANSFER,POB_SQUIRE_LEGACY=nil,nil,nil
+    return POB2_SQUIRE(xml,data)
+  end
   local build,err=bootstrap_build(xml)
   assert(build,err)
   assert(build.spec.treeVersion=="1_0","需要 1_0 天赋树")
@@ -28,5 +33,8 @@ local function webSquire(xml)
   return to_json({ok=true,version=launch.versionNumber,weapon=env.weaponSet,main=env.mainSocketGroup,
     level=build.characterLevel,selected=build.itemsTab.activeItemSet.weaponSet,groups=groups,
     spirit=pob2_resources(build).spirit,index=active==1 and idx or nil,
-    player={life=out.Life,es=out.EnergyShield,move=out.MovementSpeedMod}})
+    player={Life=out.Life,EnergyShield=out.EnergyShield,Mana=out.Mana,Armour=out.Armour,Evasion=out.Evasion,
+      Str=out.Str,Dex=out.Dex,Int=out.Int,MovementSpeedMod=out.MovementSpeedMod,BlockChance=out.BlockChance,
+      LifeRegenRecovery=out.LifeRegenRecovery,FireResist=out.FireResist,ColdResist=out.ColdResist,
+      LightningResist=out.LightningResist,ChaosResist=out.ChaosResist,Ward=out.Ward}})
 end
