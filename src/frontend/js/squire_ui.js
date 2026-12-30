@@ -141,6 +141,8 @@ function detach(){
  el("sqRecent").disabled=!recent;
  if(binding){
    binding.scheduler.dispose();
+   binding.lifetime.abort();
+   binding.cache.clear();
    binding.session.close();
    binding=null;
  }
@@ -159,7 +161,8 @@ function change(plan,immediate=false){
  const key=JSON.stringify(current);
  if(binding.key===key&&!immediate)return;
  binding.key=key;
- binding.scheduler.update(key,current,immediate);
+ const cached=binding.cache.get(current);
+ binding.scheduler.update(key,{current,cached},immediate||cached!==undefined);
 }
 function supported(){
  return typeof window.PoB2Core?.squireSession==="function" && typeof window.PoB2Core.squire==="function";
@@ -170,18 +173,39 @@ function startLive(initial,plan){
  const source=raw.value,mode=variant.value,f=file.files[0];
  el("sqRecent").disabled=true;
  const session=PoB2Core.squireSession();
- const scheduler=SquireLive.create({
-  delay:380,
-  async run(current,signal){
+ // A binding fixes the original XML, item snapshot, variant and engine.
+ const cache=SquireCache.create(6),lifetime=new AbortController();
+ let tail=Promise.resolve();
+ async function calculateTree(current){
    if(f?.size>4*1024*1024)throw Error("装备文件超过 4 MB。");
    let gear=null;
    if(f){try{gear=JSON.parse(await f.text())}catch{throw Error("请检查装备 JSON。")}}
    if(f&&!gear)throw Error("请检查装备 JSON。");
-   signal.throwIfAborted();
+   lifetime.signal.throwIfAborted();
    const timeout=AbortSignal.timeout(150000);
    try{
-    return await PoB2Core.squire(source,gear,null,AbortSignal.any([signal,timeout]),mode,{initial,current,session});
+    return await PoB2Core.squire(source,gear,null,AbortSignal.any([lifetime.signal,timeout]),mode,{initial,current,session});
    }catch(e){if(timeout.aborted)throw Error("联动计算超时，请重试。");throw e}
+  }
+ const scheduler=SquireLive.create({
+  delay:120,
+  async run({current,cached},signal){
+   if(cached!==undefined)return cached;
+   // Finish the in-flight request on its own VM. Never restart the expensive
+   // engine on every click. Superseded queued edits do not enter the worker.
+   const task=tail.then(async()=>{
+    signal.throwIfAborted();
+    lifetime.signal.throwIfAborted();
+    const completed=cache.get(current);
+    if(completed!==undefined)return completed;
+    const value=await calculateTree(current);
+    if(value?.ok && (!value.actor || (value.actor.ok && !value.actor.links?.error))){
+     cache.put(current,value);
+    }
+    return value;
+   });
+   tail=task.catch(()=>{});
+   return task;
   },
   notify({state,value:x,error}){
    if(state==="idle")return;
@@ -208,7 +232,7 @@ function startLive(initial,plan){
    message("已同步画布　·　等级 "+x.level+"　·　角色武器组 "+x.weapon+"　·　"+variant.selectedOptions[0].textContent);
   }
  });
- binding={scheduler,session,initial};
+ binding={scheduler,session,initial,cache,lifetime};
  dock.hidden=false;stop.hidden=false;link.hidden=true;
  change(plan,true);
 }

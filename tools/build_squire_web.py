@@ -30,7 +30,36 @@ with zipfile.ZipFile(io.BytesIO(base64.b64decode(payload))) as inp, zipfile.ZipF
             src=bridge/'engines/PoE2'/name
             assert [digest(src),digest(overlay/name)]==manifest[name],name
             assert data in (src.read_bytes(),translate(src.read_bytes())), name
-            put("squire/"+name,translate((overlay/name).read_bytes()))
+            dataOverlay=translate((overlay/name).read_bytes())
+            if name=='Modules/CalcPerform.lua':
+                step='doActorAttribsConditions(env, env.minion)'
+                dataOverlay=replace(dataOverlay.decode(),step,step+'\n\t\tif env.webRequirementProbe then return end').encode()
+            put("squire/"+name,dataOverlay)
+        if name=='Classes/PassiveSpec.lua':
+            # Allocation dependencies still run. Only skip routes to unallocated
+            # nodes used by the PoB editor, never used by this panel.
+            marker="function PassiveSpecClass:BuildNodePathsToRootNodes(roots)"
+            data=replace(data.decode(),marker,marker+"\n\tif WEB_SQUIRE then return end").encode()
+        if name=='Classes/CalcsTab.lua':
+            # Keep weapon-set and charm validation in BuildOutput. The panel
+            # reads MAIN only and has no FullDPS, tooltip or CALCS consumers.
+            tab=data.decode()
+            marker="function CalcsTabClass:BuildOutput(validateWeaponSets)"
+            tab=replace(tab,marker,marker+"""
+    local function panelMain(build, mode)
+        if not WEB_SQUIRE then return self.calcs.buildOutput(build,mode) end
+        local env = self.calcs.initEnv(build, mode)
+        self.calcs.perform(env)
+        return env
+    end""")
+            normal='self.mainEnv = self.calcs.buildOutput(self.build, "MAIN")'
+            assert tab.count(normal)==2
+            tab=tab.replace(normal,'self.mainEnv = panelMain(self.build, "MAIN")')
+            marker="self.mainOutput = self.mainEnv.player.output"
+            data=replace(tab,marker,marker+"\n\tif WEB_SQUIRE then return end").encode()
+        if name=='Modules/Build.lua':
+            marker="self.configTab.calcFunc, self.configTab.calcBase = self.calcsTab:GetMiscCalculator()"
+            data=replace(data.decode(),marker,'if not WEB_SQUIRE then '+marker+' end').encode()
         if name=='browser.lua':
             host=data.decode()
             # A worker is private to a character. Each Lua state owns one immutable
@@ -41,16 +70,33 @@ with zipfile.ZipFile(io.BytesIO(base64.b64decode(payload))) as inp, zipfile.ZipF
                 '  WEB_BOOTED=true\n  end\n  mainObject.main:SetMode("BUILD", false, "RouteA_Calc", xmlText)')
             parts=[read(bridge/('pob_'+k+'.lua')) for k in ('coverage','resources','activity','squire_links','squire_actor')]
             parts[-1]=parts[-1].replace('package.loaders','package.searchers')
-            # Actor probes require the full MAIN perform pass, not the UI,
-            # FullDPS, other skill costs or CALCS. Stock player remains untouched.
+            # Only item removal probes stop after deriving the attributes.
+            # Every displayed actor and attack uses a complete MAIN perform pass.
             parts[-1]=replace(parts[-1],"    build.buildFlag=true\n    mainObject:OnFrame()", """
     local calcTab=build.calcsTab
     wipeGlobalCache()
     for _,node in pairs(build.spec.nodes) do node.finalModList=node.modList end
     local primary=calcTab.calcs.initEnv(build,"MAIN")
+    primary.webRequirementProbe=removed~=nil
     calcTab.calcs.perform(primary)
     calcTab.mainEnv=primary
     calcTab.mainOutput=primary.player.output""")
+            host=replace(host,'  mainObject.main:SetMode("BUILD", false, "RouteA_Calc", xmlText)\n  for _ = 1, 6 do\n    mainObject:OnFrame()\n  end', '''  if WEB_SQUIRE then
+    local app=mainObject.main
+    if app.mode then app:CallMode("Shutdown") end
+    app.mode="BUILD"
+    app.newMode=nil
+    app:CallMode("Init",false,"RouteA_Calc",xmlText)
+    assert(not app.newMode and not mainObject.promptMsg,mainObject.promptMsg or "invalid build")
+  else
+    mainObject.main:SetMode("BUILD",false,"RouteA_Calc",xmlText)
+    for _ = 1, 6 do mainObject:OnFrame() end
+  end''')
+            parts[-2]=replace(parts[-2],"    build.buildFlag=true\n    mainObject:OnFrame()",'''    wipeGlobalCache()
+    build.outputRevision=build.outputRevision+1
+    build.calcsTab:BuildOutput()''')
+            parts[-1]=replace(parts[-1],'    local m,msg=compute(i)','''    local m,msg
+    if i==1 then m=a else m,msg=compute(i) end''')
             add='\n'.join(parts)+'\n'+read(Path(__file__).with_name('squire_endpoint.lua'))
             host=replace(host,'local function browser_calc()',add+'\nlocal function browser_calc()')
             host=replace(host,'  if WEB_RANK then','  if WEB_SQUIRE then return webSquire(xml) end\n  if WEB_RANK then')
@@ -80,7 +126,8 @@ worker=replace(worker,'  const out=await runPoB(vm,factory,files,data.xml,data.q
   }
   const {vm,factory,files}=self.ready;
   const out=await runPoB(vm,factory,files,data.xml,data.query,progress);
-  self.ready.files={};''')
+  self.ready.files={};
+  if(data.query?.sq===2){self.postMessage({out});return;}''')
 worker=replace(worker,' const L=vm.luaL_newstate();',''' const states=self.luaStates ||= {};
  const old=query?.sq && states[query.sq];
  if(old){
@@ -91,7 +138,7 @@ worker=replace(worker,' const L=vm.luaL_newstate();',''' const states=self.luaSt
  }
  const L=vm.luaL_newstate();''')
 worker=replace(worker,'finally{vm.lua_close(L)}','finally{if(query?.sq)states[query.sq]=L;else vm.lua_close(L)}')
-core=replace(core,' host.PoB2Core=Object.freeze({',read(Path(__file__).with_name('squire_session.js'))+'\n host.PoB2Core=Object.freeze({squireSession,')
+core=replace(core,' host.PoB2Core=Object.freeze({',read(Path(__file__).with_name('squire_session.js')).replace('__MANIFEST__',json.dumps(dict.fromkeys(manifest,True)))+'\n host.PoB2Core=Object.freeze({squireSession,')
 core=core[:i]+json.dumps(worker,ensure_ascii=False)+core[end:idx]+json.dumps(base64.b64encode(files.getvalue()).decode())+core[last:]
 core=replace(core,'  calc:(raw,progress,signal)=>',read(Path(__file__).with_name("squire_client.js"))+'\n  calc:(raw,progress,signal)=>')
 assert '</script' not in core.lower()
