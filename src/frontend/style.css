@@ -3594,6 +3594,13 @@ html[data-runtime="web"] .jewel-popover {
   }
 }
 
+/* Keep both views in the existing collapsible drawer. */
+.timeless-tabs { display:flex; gap:5px; padding:6px; }
+.timeless-tabs button { flex:1; padding:7px; border-radius:5px; border:1px solid #454050; color:#cfc5dd; background:#1b1c23; cursor:pointer; }
+.timeless-tabs button[aria-pressed="true"] { background:#352944; color:#f4e5ff; border-color:#ad85da; }
+#timelessPanel { overflow-y:auto; overscroll-behavior:contain; padding:0 5px 5px; }
+#legionDrawerBody.show-seeds :is(#lblLegionTip,#legionSocketList),
+#timelessPanel [hidden], #timelessPanel[hidden] {display:none!important}
 /* Local squire calculations */
 #sqDialog{padding:0;background:var(--bg-panel);color:var(--text-main);border:1px solid var(--gold-border);border-radius:14px;width:min(1020px,96vw);max-width:96vw;max-height:94dvh;box-shadow:var(--shadow-pop);font-size:14px;line-height:1.55}
 #sqDialog[open]{display:flex;flex-direction:column}

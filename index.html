@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PoE2 1.0 角色天赋最优路线求解器 v23.2.8</title>
+  <title>PoE2 1.0 角色天赋最优路线求解器 v24</title>
   <link rel="icon" href="data:,">
   <script>
     (function () {
@@ -3626,6 +3626,13 @@ html[data-runtime="web"] .jewel-popover {
   }
 }
 
+/* Keep both views in the existing collapsible drawer. */
+.timeless-tabs { display:flex; gap:5px; padding:6px; }
+.timeless-tabs button { flex:1; padding:7px; border-radius:5px; border:1px solid #454050; color:#cfc5dd; background:#1b1c23; cursor:pointer; }
+.timeless-tabs button[aria-pressed="true"] { background:#352944; color:#f4e5ff; border-color:#ad85da; }
+#timelessPanel { overflow-y:auto; overscroll-behavior:contain; padding:0 5px 5px; }
+#legionDrawerBody.show-seeds :is(#lblLegionTip,#legionSocketList),
+#timelessPanel [hidden], #timelessPanel[hidden] {display:none!important}
 /* Local squire calculations */
 #sqDialog{padding:0;background:var(--bg-panel);color:var(--text-main);border:1px solid var(--gold-border);border-radius:14px;width:min(1020px,96vw);max-width:96vw;max-height:94dvh;box-shadow:var(--shadow-pop);font-size:14px;line-height:1.55}
 #sqDialog[open]{display:flex;flex-direction:column}
@@ -3743,9 +3750,9 @@ html[data-runtime="web"] .jewel-popover {
         </button>
 
         <!-- Dedicated Top Button: Show all Jewel Sockets where a Legion/Timeless Jewel wraps a Keystone -->
-        <button id="btnLegionKeystones" class="legion-top-btn" type="button" title="高亮并列出所有可用军团/永恒珠宝（英雄悲劇 / 不朽恨意，1.0 超大半径 1050）包裹住基石天赋的珠宝插槽">
+        <button id="btnLegionKeystones" class="legion-top-btn" type="button" title="查询英雄悲劇和不朽恨意的种子，或查看军团基石孔位">
           <span class="legion-gem-icon">◈</span>
-          <span id="lblLegionBtn">军团基石孔 (17)</span>
+          <span id="lblLegionBtn">军团珠宝 · 种子</span>
         </button>
 
         <!-- Dedicated Top Button: Show all 60 Jewel Sockets' Against the Darkness (力抗黑暗, Small 700 / World 840) Circles & Yield Drawer -->
@@ -3989,6 +3996,11 @@ html[data-runtime="web"] .jewel-popover {
                   </div>
                 </div>
                 <div class="drawer-collapsible-body" id="legionDrawerBody">
+                  <div class="timeless-tabs">
+                    <button type="button" id="showSeeds" aria-pressed="true">种子查询</button>
+                    <button type="button" id="showKeystones" aria-pressed="false">基石孔位</button>
+                  </div>
+                  <div id="timelessPanel"></div>
                   <div class="legion-drawer-tip" id="lblLegionTip">
                     适用 <b>英雄悲劇 (Heroic Tragedy)</b> 与 <b>不朽恨意 (Undying Hate)</b>。点击条目定位，可一键标为 ★ 偏爱或套用军团圈。
                   </div>
@@ -4398,8 +4410,9 @@ html[data-runtime="web"] .jewel-popover {
         <div class="settings-group">
           <div class="settings-group-title" id="lblSetAbout">关于与 1.0 数据校验</div>
           <div class="about-box">
-            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v23.2.8</span></div>
+            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v24.0.0</span></div>
             <div class="muted-small" id="lblAboutDesc">基于流放之路2 1.0.0c（瓦爾克拉斯征服者 / Conquerors of Wraeclast）正式版最新角色天赋数据构建：主树 4,476 节点、连通珠宝孔 60 个（S01–S60）、基石天赋 38 个、已按 1.0.0c 补丁移除宏偉巨劍（#58815⇄#37084）跳点漏洞连线、完整支持全图合法跳点机制（虛實交織 805 中圈、道路探求者 / 人格分裂跨职业第二起点、從無到有、受控的蛻變 8 环）、条件与隐藏天赋全量收录、可涂油核心天赋 960 个、已开放升华岛 27 座；范围珠宝半径已按 1.0 补丁全局 -30% 与 PoB2 世界坐标 ×1.2 精确校准。</div>
+            <div class="muted-small">军团珠宝使用社区公开算法，依据 PoB2 #3194 交叉验证。游戏数据归 Grinding Gear Games 所有。本工具与 Grinding Gear Games 无关联，未经其背书。</div>
             <div class="about-actions">
               <button type="button" id="btnSettingsOpenDir" class="ctrl-btn small">打开本地数据目录</button>
             </div>
@@ -7452,6 +7465,3239 @@ html[data-runtime="web"] .jewel-popover {
 
 </script>
   <script>
+/* module: js/timeless_data.js */
+/* PoE2 game text © Grinding Gear Games. PoB2 tree 1_0. See TIMELESS.md.
+Path of Building Community:
+
+*******************************************************************************
+
+Copyright (c) 2016 David Gowor
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+*******************************************************************************
+
+*/
+globalThis.TimelessData = {
+  "slots": [
+    26725,
+    36634,
+    33989,
+    41263,
+    60735,
+    61834,
+    31683,
+    28475,
+    6230,
+    48768,
+    34483,
+    7960,
+    46882,
+    55190,
+    61419,
+    2491,
+    54127,
+    32763,
+    26196,
+    33631,
+    21984,
+    59740,
+    63132,
+    36044,
+    17788,
+    62152,
+    26178,
+    23960,
+    39087,
+    3367,
+    11184,
+    36578,
+    20785,
+    42961,
+    11753,
+    23788,
+    54258,
+    39047,
+    45196,
+    40415,
+    58953,
+    19598,
+    15484,
+    24912,
+    22613,
+    42747,
+    51396,
+    47055,
+    17820,
+    38296,
+    53779,
+    32671,
+    25809,
+    15438,
+    28544,
+    36130,
+    50864,
+    29123,
+    13511,
+    25970,
+    344,
+    60028,
+    38615,
+    60234,
+    57242,
+    27860,
+    16878,
+    43398
+  ],
+  "6": [
+    {
+      "id": "kalguur_notable1",
+      "name": "焦土",
+      "text": "增加40%火焰傷害 · +15智慧",
+      "cn": [
+        "炽炎之地",
+        "火焰伤害提高 40% · +15 智慧"
+      ],
+      "en": [
+        "Scorched Earth",
+        "40% increased Fire Damage · +15 to Intelligence"
+      ],
+      "weight": 1000
+    },
+    {
+      "id": "kalguur_notable2",
+      "name": "戰爭策略",
+      "text": "增加20%魔力回復率 · 增加40%物理傷害",
+      "cn": [
+        "战争军略",
+        "魔力再生率提高 20% · 物理伤害提高 40%"
+      ],
+      "en": [
+        "War Tactics",
+        "20% increased Mana Regeneration Rate · 40% increased Physical Damage"
+      ],
+      "weight": 1000
+    },
+    {
+      "id": "kalguur_notable3",
+      "name": "卡爾葛鍛造",
+      "text": "+2%最大火焰抗性 · 減少10%你身上的冰凍持續時間",
+      "cn": [
+        "卡古兰锻造",
+        "+2% 火焰抗性上限 · 你被冻结的持续时间缩短 10%"
+      ],
+      "en": [
+        "Kalguuran Forged",
+        "+2% to Maximum Fire Resistance · 10% reduced Freeze Duration on you"
+      ],
+      "weight": 250
+    },
+    {
+      "id": "kalguur_notable4",
+      "name": "密登加德之裔",
+      "text": "增加40%護甲值 · +10%冰冷抗性",
+      "cn": [
+        "源自米登加德",
+        "护甲提高 40% · 冰霜抗性 +10%"
+      ],
+      "en": [
+        "Born of Middengard",
+        "40% increased Armour · +10% to Cold Resistance"
+      ],
+      "weight": 1000
+    },
+    {
+      "id": "kalguur_notable5",
+      "name": "意志之力",
+      "text": "增加2%最大魔力 · 增加30%暈眩累積",
+      "cn": [
+        "意志的力量",
+        "魔力上限提高 2% · 晕眩积蓄值提高 30%"
+      ],
+      "en": [
+        "Force of Will",
+        "2% increased maximum Mana · 30% increased Stun Buildup"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable6",
+      "name": "符文奔流",
+      "text": "增加10%詛咒持續時間 · 每秒回復1.5%生命",
+      "cn": [
+        "符文流动",
+        "诅咒持续时间延长 10% · 生命每秒再生 1.5%"
+      ],
+      "en": [
+        "Runic Flows",
+        "10% increased Curse Duration · Regenerate 1.5% of maximum Life per second"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable7",
+      "name": "圍攻心理",
+      "text": "能量護盾開始充能速度加快10% · 增加40%護甲值破壞",
+      "cn": [
+        "工程思维",
+        "能量护盾充能时间提前 10% · 粉碎的护甲提高 40%"
+      ],
+      "en": [
+        "Siege Mentality",
+        "10% faster start of Energy Shield Recharge · Break 40% increased Armour"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable8",
+      "name": "魔符騎士",
+      "text": "增加15%法術暴擊傷害加成 · 增加40%近戰傷害",
+      "cn": [
+        "符文骑士",
+        "法术暴击伤害加成提高 15% · 近战伤害提高 40%"
+      ],
+      "en": [
+        "Rune Knight",
+        "15% increased Critical Spell Damage Bonus · 40% increased Melee Damage"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable9",
+      "name": "激情領導",
+      "text": "增加40%易燃幅度 · 召喚物+15%全部元素抗性",
+      "cn": [
+        "炽热的领袖",
+        "易燃强度提高 40% · 召唤生物有 +15% 元素抗性"
+      ],
+      "en": [
+        "Fiery Leadership",
+        "40% increased Flammability Magnitude · Minions have +15% to all Elemental Resistances"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable10",
+      "name": "德魯伊同盟",
+      "text": "+7%混沌抗性 · 增加40%圖騰傷害",
+      "cn": [
+        "德鲁伊同盟",
+        "混沌抗性 +7% · 图腾伤害提高 40%"
+      ],
+      "en": [
+        "Druidic Alliance",
+        "+7% to Chaos Resistance · 40% increased Totem Damage"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable11",
+      "name": "堅鋼與巫術",
+      "text": "增加20%你所施加之流血的幅度 · 增加10%你身上的秘能波動效果",
+      "cn": [
+        "钢铁与魔法",
+        "你造成的流血强度提高 20% · 你受到的秘术增强效果提高 10%"
+      ],
+      "en": [
+        "Steel and Sorcery",
+        "20% increased Magnitude of Bleeding you inflict · 10% increased effect of Arcane Surge on you"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable12",
+      "name": "三曲之光",
+      "text": "增加10%冰冷曝曬效果 · 增加50%強化攻擊造成的傷害 · 增加10%火焰曝曬效果 · 增加10%閃電曝曬效果",
+      "cn": [
+        "三耀之火的光芒",
+        "冰霜曝露效果提高 10% · 强化攻击造成的伤害提高 50% · 火焰曝露效果提高 10% · 闪电曝露效果提高 10%"
+      ],
+      "en": [
+        "Triskelion's Light",
+        "10% increased Cold Exposure Effect · Empowered Attacks deal 50% increased Damage · 10% increased Fire Exposure Effect · 10% increased Lightning Exposure Effect"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable13",
+      "name": "暴風航行者",
+      "text": "+2%最大閃電抗性 · 減少10%你身上的點燃持續時間",
+      "cn": [
+        "风霜的航海家",
+        "+2%闪电抗性上限 · 你被点燃的持续时间缩短 10%"
+      ],
+      "en": [
+        "Stormtossed Voyager",
+        "+2% to Maximum Lightning Resistance · 10% reduced Ignite Duration on you"
+      ],
+      "weight": 250
+    },
+    {
+      "id": "kalguur_notable14",
+      "name": "強奪控制",
+      "text": "增加40%閃電傷害 · +15力量",
+      "cn": [
+        "争夺掌控权",
+        "闪电伤害提高 40% · +15 力量"
+      ],
+      "en": [
+        "Wrest Control",
+        "40% increased Lightning Damage · +15 to Strength"
+      ],
+      "weight": 1000
+    },
+    {
+      "id": "kalguur_notable15",
+      "name": "火焰舞者",
+      "text": "增加40%閃避值 · +10%火焰抗性",
+      "cn": [
+        "炎舞者",
+        "闪避值提高 40% · 火焰抗性 +10%"
+      ],
+      "en": [
+        "Firedancer",
+        "40% increased Evasion Rating · +10% to Fire Resistance"
+      ],
+      "weight": 1000
+    },
+    {
+      "id": "kalguur_notable16",
+      "name": "僱用兵之命",
+      "text": "增加10%攻擊速度 · 增加15%暈眩門檻",
+      "cn": [
+        "佣兵领地",
+        "攻击速度提高 10% · 晕眩阈值提高 15%"
+      ],
+      "en": [
+        "Mercenary's Lot",
+        "10% increased Attack Speed · 15% increased Stun Threshold"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable17",
+      "name": "沃拉娜之怒",
+      "text": "增加40%投射物傷害 · 近戰擊中時，獲得1層盛怒",
+      "cn": [
+        "沃拉娜之怒",
+        "投射物伤害提高 40% · 近战击中时获得 1 怒火"
+      ],
+      "en": [
+        "Vorana's Fury",
+        "40% increased Projectile Damage · Gain 1 Rage on Melee Hit"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable18",
+      "name": "明智預防",
+      "text": "增加6%格擋機率 · 增加40%藥劑的生命恢復",
+      "cn": [
+        "合理预防",
+        "格挡几率提高 6% · 药剂的生命回复提高 40%"
+      ],
+      "en": [
+        "Sensible Precautions",
+        "6% increased Block chance · 40% increased Life Recovery from Flasks"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable19",
+      "name": "瞄準要害",
+      "text": "增加30%命中值 · 增加10%你所施加之流血的幅度",
+      "cn": [
+        "直击命门",
+        "命中值提高 30% · 你造成的流血强度提高 10%"
+      ],
+      "en": [
+        "Aim for the Jugular",
+        "30% increased Accuracy Rating · 10% increased Magnitude of Bleeding you inflict"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable20",
+      "name": "生存計畫",
+      "text": "增加2%最大生命 · 增加40%藥劑的魔力恢復",
+      "cn": [
+        "生存计划",
+        "生命上限提高 2% · 药剂的魔力回复提高 40%"
+      ],
+      "en": [
+        "Survival Plan",
+        "2% increased maximum Life · 40% increased Mana Recovery from Flasks"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable21",
+      "name": "消耗戰",
+      "text": "增加10%生命偷取量 · 增加20%你所施加之中毒的幅度",
+      "cn": [
+        "持久鏖战",
+        "生命偷取量提高 10% · 你造成的中毒强度提高 20%"
+      ],
+      "en": [
+        "War of Attrition",
+        "10% increased amount of Life Leeched · 20% increased Magnitude of Poison you inflict"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable22",
+      "name": "游擊戰",
+      "text": "增加40%感電機率 · 增加15%圖騰生命",
+      "cn": [
+        "游击战法",
+        "感电几率提高 40% · 图腾的生命提高 15%"
+      ],
+      "en": [
+        "Guerilla Warfare",
+        "40% increased chance to Shock · 15% increased Totem Life"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable23",
+      "name": "餞行酒",
+      "text": "增加30%藥劑效果持續時間 · 增加15%戰吼冷卻時間恢復率",
+      "cn": [
+        "跋涉的旅人",
+        "药剂效果的持续时间延长 30% · 战吼冷却回复速度提高 15%"
+      ],
+      "en": [
+        "One for the Road",
+        "30% increased Flask Effect Duration · 15% increased Warcry Cooldown Recovery Rate"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable24",
+      "name": "指定打擊",
+      "text": "增加8%技能效果持續時間 · 增加20%你的印記技能效果",
+      "cn": [
+        "定向打击",
+        "技能效果持续时间延长 8% · 你的印记技能效果提高 20%"
+      ],
+      "en": [
+        "Targeted Strike",
+        "8% increased Skill Effect Duration · 20% increased Effect of your Mark Skills"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable25",
+      "name": "鋼鐵堡壘",
+      "text": "增加40%元素傷害 · 增加20%來自裝備盾牌的護甲、閃避與能量護盾",
+      "cn": [
+        "钢铁的壁垒",
+        "元素伤害提高 40% · 已装备盾牌获得的护甲，闪避与能量护盾提高 20%"
+      ],
+      "en": [
+        "Steel Bastion",
+        "40% increased Elemental Damage · 20% increased Armour, Evasion and Energy Shield from Equipped Shield"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable26",
+      "name": "強力能量",
+      "text": "增加10%施法速度 · 有+10%滿溢機率穿透一個目標",
+      "cn": [
+        "钢胆魄力",
+        "施法速度提高 10% · 穿透目标的溢出几率 +10%"
+      ],
+      "en": [
+        "Forceful Energies",
+        "10% increased Cast Speed · +10% Surpassing chance to Pierce a target"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable27",
+      "name": "寒冬之林",
+      "text": "增加40%冰冷傷害 · +15敏捷",
+      "cn": [
+        "冬日寒林",
+        "冰霜伤害提高 40% · +15 敏捷"
+      ],
+      "en": [
+        "Winter Forest",
+        "40% increased Cold Damage · +15 to Dexterity"
+      ],
+      "weight": 1000
+    },
+    {
+      "id": "kalguur_notable28",
+      "name": "並肩作戰",
+      "text": "增加8%命中值 · 增加40%召喚物造成的傷害",
+      "cn": [
+        "合力奋战",
+        "命中值提高 8% · 召唤生物的伤害提高 40%"
+      ],
+      "en": [
+        "Fight as One",
+        "8% increased Accuracy Rating · Minions deal 40% increased Damage"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable29",
+      "name": "盛夏草原",
+      "text": "增加15%閃避值 · 召喚物增加30%最大生命",
+      "cn": [
+        "夏日草甸",
+        "闪避值提高 15% · 召唤生物的生命上限提高 30%"
+      ],
+      "en": [
+        "Summer Meadows",
+        "15% increased Evasion Rating · Minions have 30% increased maximum Life"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable30",
+      "name": "德魯伊訓練",
+      "text": "增加40%法術傷害 · 增加10%藥劑與護符充能獲取",
+      "cn": [
+        "德鲁伊的训练",
+        "法术伤害提高 40% · 获得的药剂和咒符充能提高 10%"
+      ],
+      "en": [
+        "Druidic Training",
+        "40% increased Spell Damage · 10% increased Flask and Charm Charges gained"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable31",
+      "name": "腐化視界",
+      "text": "增加30%法術暴擊率 · 擊中敵人時有5%機率致盲",
+      "cn": [
+        "腐化幻象",
+        "法术暴击率提高 30% · 击中敌人时有 5% 的几率致盲敌人"
+      ],
+      "en": [
+        "Corrupted Vision",
+        "30% increased Critical Hit Chance for Spells · 5% chance to Blind Enemies on Hit"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable32",
+      "name": "符文紋身",
+      "text": "增加30%魔力回復率 · 增加15%元素異常狀態門檻",
+      "cn": [
+        "符纹文身",
+        "魔力再生率提高 30% · 元素异常状态阈值提高 15%"
+      ],
+      "en": [
+        "Runic Tattoos",
+        "30% increased Mana Regeneration Rate · 15% increased Elemental Ailment Threshold"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable33",
+      "name": "毛皮與皮革",
+      "text": "+2%最大冰冷抗性 · 減少10%你身上的感電持續時間",
+      "cn": [
+        "皮毛坠饰",
+        "+2% 冰霜抗性上限 · 你被感电的持续时间缩短 10%"
+      ],
+      "en": [
+        "Furs and Leather",
+        "+2% to Maximum Cold Resistance · 10% reduced Shock duration on you"
+      ],
+      "weight": 250
+    },
+    {
+      "id": "kalguur_notable34",
+      "name": "突降冰雹",
+      "text": "增加8%投射物速度 · 增加30%冰凍累積",
+      "cn": [
+        "突降冰雹",
+        "投射物速度提高 8% · 冻结积蓄值提高 30%"
+      ],
+      "en": [
+        "Sudden Hail",
+        "8% increased Projectile Speed · 30% increased Freeze Buildup"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable35",
+      "name": "自然能量",
+      "text": "增加40%最大能量護盾 · +10%閃電抗性",
+      "cn": [
+        "自然精力",
+        "能量护盾上限提高 40% · 闪电抗性 +10%"
+      ],
+      "en": [
+        "Natural Energies",
+        "40% increased maximum Energy Shield · +10% to Lightning Resistance"
+      ],
+      "weight": 1000
+    },
+    {
+      "id": "kalguur_notable36",
+      "name": "橡木形態",
+      "text": "增加10%護符效果持續時間 · 承受的10%傷害補償為生命",
+      "cn": [
+        "橡树形态",
+        "咒符效果的持续时间延长 10% · 将所受伤害的10%吸纳为生命"
+      ],
+      "en": [
+        "Oaken Form",
+        "10% increased Charm Effect Duration · 10% of Damage taken Recouped as Life"
+      ],
+      "weight": 500
+    },
+    {
+      "id": "kalguur_notable37",
+      "name": "毒蛛的教訓",
+      "text": "增加37%混沌傷害 · 投射物有6%機率從地形額外連鎖一次",
+      "cn": [
+        "蜘蛛的训诫",
+        "混沌伤害提高 37% · 投射物击中地形时有 6% 的几率额外连锁一次"
+      ],
+      "en": [
+        "Spider's Lesson",
+        "37% increased Chaos Damage · Projectiles have 6% chance to Chain an additional time from terrain"
+      ],
+      "weight": 500
+    }
+  ],
+  "7": [
+    {
+      "id": "abyss_notable_1",
+      "name": "黑暗門徒",
+      "text": "增加20%貢禮",
+      "cn": [
+        "黑暗狂信者",
+        "贡品提高 20%"
+      ],
+      "en": [
+        "Disciple of Darkness",
+        "20% increased Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_2",
+      "name": "死亡之獸",
+      "text": "每有10貢禮，承受的1%傷害補償為生命 · 每有50貢禮，擊殺時恢復1%最大生命",
+      "cn": [
+        "死亡生物",
+        "每有 10 个贡品，将受到伤害的 1% 吸纳为生命 · 每有 50 个贡品，击败敌人时回复 1% 生命上限"
+      ],
+      "en": [
+        "Creature of Death",
+        "1% of damage taken Recouped as Life per 10 Tribute · Recover 1% of maximum Life on Kill per 50 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_3",
+      "name": "魔法之獸",
+      "text": "每有10貢禮，承受的1%傷害補償為魔力 · 每有50貢禮，擊殺時恢復1%最大魔力",
+      "cn": [
+        "魔法生物",
+        "每有 10 个贡品，将受到伤害的 1% 吸纳为魔力 · 每有 50 个贡品，击败敌人时回复 1% 魔力上限"
+      ],
+      "en": [
+        "Creature of Magic",
+        "1% of damage taken Recouped as Mana per 10 Tribute · Recover 1% of maximum Mana on Kill per 50 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_4",
+      "name": "屍體激勵",
+      "text": "每有50貢禮，召喚物增加3%攻擊和施法速度 · 每有10貢禮，增加1%召喚物造成的傷害",
+      "cn": [
+        "活化灵柩",
+        "每有 50 个贡品，召唤生物的攻击和施法速度提高 3% · 每有 10 个贡品，召唤生物造成的伤害提高 1%"
+      ],
+      "en": [
+        "Quickened Corpses",
+        "Minions have 3% increased Attack and Cast Speed per 50 Tribute · Minions deal 1% increased damage per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_5",
+      "name": "矛盾命令",
+      "text": "每有10貢禮，增加4%召喚物的冷卻時間恢復率 · 每有10貢禮，召喚物被號令時失去2%生命值",
+      "cn": [
+        "矛盾指令",
+        "每有 10 个贡品，召唤生物的冷却回复速度提高 4% · 你每有 10 个贡品，召唤生物听从命令时损失 2% 生命"
+      ],
+      "en": [
+        "Ambivalent Command",
+        "Minions have 4% increased Cooldown Recovery Rate per 10 Tribute · Minions lose 2% Life per 10 Tribute you have when following Commands"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_6",
+      "name": "骸骨削切",
+      "text": "每有10貢禮，投射物分裂時有10%機率發射一個額外投射物",
+      "cn": [
+        "脱骨者",
+        "每有 10 个贡品，投射物分叉时有 10% 的几率额外发射一个投射物"
+      ],
+      "en": [
+        "Boneshedder",
+        "Projectiles have 10% chance for an additional Projectile when Forking per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_7",
+      "name": "純粹殘暴",
+      "text": "每有10貢禮增加8%攻擊傷害 · 每有10貢禮，增加1%承受傷害",
+      "cn": [
+        "纯粹残暴",
+        "每有 10 个贡品，攻击伤害提高 8% · 每有 10 个贡品，受到的伤害提高 1%"
+      ],
+      "en": [
+        "Unfiltered Brutality",
+        "8% increased Attack Damage per 10 Tribute · 1% increased damage taken per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_8",
+      "name": "貶損凝視",
+      "text": "每有25貢禮減少3%命中值 · 每有10貢禮，增加5%攻擊的暴擊率",
+      "cn": [
+        "不屑凝视",
+        "每有 25 个贡品，命中值降低 3% · 每有 10 个贡品，攻击暴击率提高 5%"
+      ],
+      "en": [
+        "Derogatory Gaze",
+        "3% reduced Accuracy Rating per 25 Tribute · 5% increased Attack Critical Hit Chance per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_9",
+      "name": "深淵連結",
+      "text": "每有10貢禮，增加2%魔力消耗效用",
+      "cn": [
+        "深渊通道",
+        "每有 10 个贡品，魔力消耗效能提高 2%"
+      ],
+      "en": [
+        "Abyssal Conduit",
+        "2% increased Mana Cost Efficiency per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_10",
+      "name": "加深恐懼",
+      "text": "每有20貢禮，詛咒啟動速度加快3% · 每有10貢禮，增加3%詛咒持續時間",
+      "cn": [
+        "极速恐慌",
+        "每有 20 个贡品，诅咒激活速度提高 3% · 每有 10 个贡品，诅咒持续时间延长 3%"
+      ],
+      "en": [
+        "Expedited Horrors",
+        "3% faster Curse Activation per 20 Tribute · 3% increased Curse Duration per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_11",
+      "name": "侷限喜悅",
+      "text": "每20貢禮，技能增加1%精魂保留效用 · 每有10貢禮，減少2%存在範圍的範圍效果",
+      "cn": [
+        "受限狂喜",
+        "每有 20 个贡品，技能的精魂保留效能提高 1% · 每有 10 个贡品，在场效果范围降低 2%"
+      ],
+      "en": [
+        "Confined Exaltation",
+        "1% increased Spirit Reservation Efficiency of Skills per 20 Tribute · 2% reduced Presence Area of Effect per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_12",
+      "name": "秘術昇華",
+      "text": "每有20貢禮，1%最大生命轉換為能量護盾",
+      "cn": [
+        "秘术升华",
+        "每有 20 个贡品，将 1% 的生命上限转化为能量护盾"
+      ],
+      "en": [
+        "Arcane Ascension",
+        "1% of Maximum Life Converted to Energy Shield per 20 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_13",
+      "name": "貪婪思想",
+      "text": "每有10貢禮，增加2%魔力恢復率",
+      "cn": [
+        "贪婪心智",
+        "每有 10 个贡品，魔力回复率提高 2%"
+      ],
+      "en": [
+        "Ravenous Mind",
+        "2% increased Mana Recovery rate per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_14",
+      "name": "暴食存在",
+      "text": "每有10貢禮，增加2%生命回復率",
+      "cn": [
+        "贪食之姿",
+        "每有 10 个贡品，生命回复率提高 2%"
+      ],
+      "en": [
+        "Gluttonous Presence",
+        "2% increased Life Recovery rate per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_15",
+      "name": "無縛智慧",
+      "text": "每有10貢禮增加1%冷卻時間恢復率 · 每有25貢禮+2智慧",
+      "cn": [
+        "无拘智慧",
+        "每有 10 个贡品，冷却回复速度提高 1% · 每有 25 个贡品，提供 +2 点智慧"
+      ],
+      "en": [
+        "Unrestrained Intellect",
+        "1% increased Cooldown Recovery Rate per 10 Tribute · +2 to Intelligence per 25 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_16",
+      "name": "殘忍力量",
+      "text": "每有25貢禮+2力量 · 每有10貢禮，增加2%暈眩累積",
+      "cn": [
+        "残酷力量",
+        "每有 25 个贡品，提供 +2 点力量 · 每有 10 个贡品，晕眩积蓄提高 2%"
+      ],
+      "en": [
+        "Cruel Strength",
+        "+2 to Strength per 25 Tribute · 2% increased Stun Buildup per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_17",
+      "name": "投機敏捷",
+      "text": "每有25貢禮+2敏捷 · 每有10貢禮，增加2%受招架減益效果持續時間",
+      "cn": [
+        "投机敏捷",
+        "每有 25 个贡品，提供 +2 点敏捷 · 每有 10 个贡品，被招架减益状态持续时间延长 2%"
+      ],
+      "en": [
+        "Opportunistic Dexterity",
+        "+2 to Dexterity per 25 Tribute · 2% increased Parried Debuff Duration per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_18",
+      "name": "虛幻潛力",
+      "text": "每有10貢禮，你獲得一顆能量球時有1%機率獲得一顆額外的能量球",
+      "cn": [
+        "超凡潜能",
+        "每有 10 个贡品，获得能量球时有 1% 的几率额外获得一个能量球"
+      ],
+      "en": [
+        "Unreal Potential",
+        "1% chance when you gain a Charge to gain an additional Charge per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_19",
+      "name": "吾有黯視",
+      "text": "每有10貢禮增加2%命中值 · 每有10貢禮，減少2%照亮範圍",
+      "cn": [
+        "暗视能力",
+        "每有 10 个贡品，命中值提高 2% · 每有 10 个贡品，照亮范围降低 2%"
+      ],
+      "en": [
+        "I Have Darkvision",
+        "2% increased Accuracy Rating per 10 Tribute · 2% reduced Light Radius per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_20",
+      "name": "跋扈命令",
+      "text": "每有10貢禮，增加2%強化攻擊造成的傷害 · 每有25貢禮，增加4%戰吼速度",
+      "cn": [
+        "统御指令",
+        "每有 10 个贡品，强化攻击造成的伤害提高 2% · 每有 25 个贡品，战吼速度提高 4%"
+      ],
+      "en": [
+        "Domineering Commands",
+        "Empowered Attacks deal 2% increased damage per 10 Tribute · 4% increased Warcry Speed per 25 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_21",
+      "name": "值得的稅負",
+      "text": "每擁有10奉獻，你產生的痕跡增加2%效果",
+      "cn": [
+        "价值供奉",
+        "每有 10 个贡品，你生成的残片效果提高 2%"
+      ],
+      "en": [
+        "Worthy Tithes",
+        "Remnants you create have 2% increased effect per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_23",
+      "name": "快速腐爛",
+      "text": "每有10貢禮，增加2%你所造成之傷害型異常狀態的幅度 · 每有10貢禮，減少1%敵人身上的傷害型異常狀態持續時間",
+      "cn": [
+        "急速腐朽",
+        "每有 10 个贡品，你造成的伤害性异常状态强度提高 2% · 每有 10 个贡品，敌人受到伤害性异常状态的持续时间缩短1%"
+      ],
+      "en": [
+        "Fast Rot",
+        "2% increased Magnitude of Damaging Ailments you inflict per 10 Tribute · 1% reduced Duration of Damaging Ailments per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_24",
+      "name": "空洞骸骨",
+      "text": "每有25貢禮，獲得等同2%閃避值的偏斜值 · 每有10貢禮，增加2%閃避值",
+      "cn": [
+        "中空骸骨",
+        "每有 25 个贡品，获得相当于闪避值 2% 的偏转值 · 每有 10 个贡品，闪避值提高 2%"
+      ],
+      "en": [
+        "Hollow Bones",
+        "Gain Deflection Rating equal to 2% of Evasion Rating per 25 Tribute · 2% increased Evasion Rating per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_25",
+      "name": "遠古堅堡",
+      "text": "每有25貢禮，減少2%能量護盾充能率 · 每有10貢禮，增加4%最大能量護盾",
+      "cn": [
+        "远古要塞",
+        "每有 25 个贡品，能量护盾充能率降低 2% · 每有 10 个贡品，能量护盾上限提高 4%"
+      ],
+      "en": [
+        "Ancient Bastion",
+        "2% reduced Energy Shield Recharge Rate per 25 Tribute · 4% increased maximum Energy Shield per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_26",
+      "name": "殘破堅鋼",
+      "text": "每有25貢禮，增加5%暈眩門檻 · 每有10貢禮，增加2%護甲值",
+      "cn": [
+        "扭曲钢铁",
+        "每有 25 个贡品，晕眩阈值提高 5% · 每有 10 个贡品，护甲提高 2%"
+      ],
+      "en": [
+        "Deformed Steel",
+        "5% increased Stun Threshold per 25 Tribute · 2% increased Armour per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_27",
+      "name": "神秘精釀",
+      "text": "每有25貢禮，增加3%藥劑效果持續時間 · 每有10貢禮，增加1%藥劑的生命和魔力恢復",
+      "cn": [
+        "神秘酿造",
+        "每有 25 个贡品，药剂效果持续时间延长 3% · 每有 10 个贡品，药剂的生命和魔力回复提高 1%"
+      ],
+      "en": [
+        "Mystic Brew",
+        "3% increased Flask Effect Duration per 25 Tribute · 1% increased Life and Mana Recovery from Flasks per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_28",
+      "name": "堅韌守護",
+      "text": "每有25貢禮，增加3%護符效果持續時間 · 每有10貢禮，增加1%對你生效的護符效果",
+      "cn": [
+        "抗争结界",
+        "每有 25 个贡品，咒符效果持续时间延长 3% · 每有 10 个贡品，对你生效的咒符效果提高 1%"
+      ],
+      "en": [
+        "Resilient Wards",
+        "3% increased Charm Effect Duration per 25 Tribute · Charms applied to you have 1% increased Effect per 10 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_29",
+      "name": "可敬的堅毅",
+      "text": "每有10貢禮，你的沉重暈眩累積消退速度加快1% · 你每擁有25奉獻，增加5%來自裝備盾牌的護甲、閃避與能量護盾",
+      "cn": [
+        "可怖毅力",
+        "每有 10 个贡品，你的重度晕眩积蓄清空速度提高 1% · 每有 25 个贡品，装备盾牌获得的护甲，闪避与能量护盾提高 5%"
+      ],
+      "en": [
+        "Dreadful Fortitude",
+        "Your Heavy Stun buildup empties 1% faster per 10 Tribute · 5% increased Armour, Evasion and Energy Shield from Equipped Shield per 25 Tribute"
+      ],
+      "weight": 100
+    },
+    {
+      "id": "abyss_notable_30",
+      "name": "帶刺忠誠",
+      "text": "每有50貢禮，+0.5%荊棘的暴擊率 · 每有10貢禮，增加2%荊棘傷害",
+      "cn": [
+        "带刺忠诚",
+        "每有 50 个贡品，荆棘暴击几率 +0.5% · 每有 10 个贡品，荆棘伤害提高 2%"
+      ],
+      "en": [
+        "Barbed Allegiance",
+        "+0.5% to Thorns Critical Hit Chance per 50 Tribute · 2% increased Thorns damage per 10 Tribute"
+      ],
+      "weight": 100
+    }
+  ]
+};
+
+</script>
+  <script>
+/* module: js/timeless.js */
+// PoE2 tree 1_0, jewel revision 1. Algorithm references and data provenance: TIMELESS.md.
+// Pure browser/Node implementation. Every generator belongs to a single query.
+(function (host) {
+  "use strict";
+  const bounds = {6: [100, 8000], 7: [79, 30977]};
+  const wordRange = 0x100000000;
+  const mat1 = 0x8f7011ee, mat2 = 0xfc78ff1f, temper = 0x3793fdff;
+
+  class Roller {
+    constructor() {
+      this.words = new Uint32Array(4);
+      this.key = new Uint32Array(5);
+    }
+    init(n) {
+      const s = this.words;
+      s[0] = 0; s[1] = mat1; s[2] = mat2; s[3] = temper;
+      // TinyMT init_by_array, lag = midpoint = 1. Both key lengths need 8 mixes.
+      for (let i = 0; i < 12; i++) {
+        const a = i & 3, b = (i+1)&3, c = (i+2)&3, d = (i+3)&3;
+        if (i < 8) {
+          const x = s[a] ^ s[b] ^ s[d];
+          let m = Math.imul(x ^ (x >>> 27), 1664525);
+          s[b] += m;
+          m += i === 0 ? n : a + (i <= n ? this.key[i-1] : 0);
+          s[c] += m;
+          s[a] = m;
+        } else {
+          const x = (s[a] + s[b] + s[d]) | 0;
+          let m = Math.imul(x ^ (x >>> 27), 1566083941);
+          s[b] ^= m;
+          m -= a;
+          s[c] ^= m;
+          s[a] = m;
+        }
+      }
+      for (let i = 0; i < 8; i++) this.advance();
+    }
+    advance() {
+      const s = this.words;
+      const p = (s[0] & 0x7fffffff) ^ s[1] ^ s[2];
+      const q = s[3] ^ (s[3] << 1);
+      const t = p ^ (p >>> 1) ^ q, mask = -(t & 1);
+      s[0] = s[1]; s[1] = s[2] ^ (mask & mat1);
+      s[2] = q ^ (t << 10) ^ (mask & mat2); s[3] = t;
+    }
+    next() {
+      this.advance();
+      const s = this.words;
+      const t = s[0] + (s[2] >>> 8);
+      return (s[3] ^ t ^ (-(t & 1) & temper)) >>> 0;
+    }
+    socketKey(seed, type, index) {
+      const k = this.key;
+      k[0]=seed; k[1]=type; k[2]=1; k[3]=index; k[4]=0;
+      this.init(5);
+      return (this.next() & 65535) ^ 32768;
+    }
+    roll(id, key, table) {
+      const k = this.key;
+      k[0]=id; k[1]=key; k[2]=12345;
+      this.init(3);
+      // The game consumes a chance roll before weighted reservoir sampling.
+      let result = -1;
+      for (let i = 0; i < table.length; i++) {
+        const step = table[i];
+        let value;
+        do { value = this.next(); } while (value >= step.limit);
+        if (value % step.total < step.weight) result = i-1;
+      }
+      return result;
+    }
+  }
+  function steps(pool) {
+    let total = 0;
+    function entry(weight, total) {
+      return {weight, total, limit: wordRange - wordRange % total};
+    }
+    return [entry(0,101), ...pool.map(row => entry(row.weight, total += row.weight))];
+  }
+  function create(tree, data, hooks = {}) {
+    if (tree.version !== "1.0") throw Error("军团珠宝需要 1.0 天赋树");
+    const sockets = Object.values(tree.nodes).filter(n => n.kind === "jewel")
+      .map(n => ({id: Number(n.id), code: n.code})).sort((a,b) => a.code.localeCompare(b.code));
+    const byId = new Map();
+    const eligible = Object.values(tree.nodes).filter(n => n.kind === "notable" && !n.blightedJewel);
+    for (const {id} of sockets) {
+      const center = tree.nodes[id], index = data.slots.indexOf(id);
+      if (index < 0) throw Error("珠宝孔与天赋树版本不符");
+      const nodes = eligible.filter(n => Math.hypot(n.x-center.x,n.y-center.y) <= tree.jewelConfig.legionWorldRadius)
+        .map(n => Number(n.id)).sort((a,b)=>a-b);
+      byId.set(id, {index,nodes});
+    }
+    const tables = {6:steps(data[6]), 7:steps(data[7])};
+    function pool(type) {
+      if (type !== 6 && type !== 7) throw RangeError("珠宝类型无效");
+      return data[type];
+    }
+    function socket(id) {
+      if (!byId.has(id)) throw RangeError("孔位无效");
+      return byId.get(id);
+    }
+    function lookup(type,seed,socketId) {
+      const rows = pool(type), [lo,hi] = bounds[type];
+      if (!Number.isInteger(seed) || seed < lo || seed > hi) throw RangeError("种子超出范围");
+      const {nodes,index} = socket(socketId), rng = new Roller();
+      const key = rng.socketKey(seed,type,index);
+      return nodes.map(nodeId => ({
+        nodeId, original: hooks.name?.(nodeId) || tree.nodes[nodeId].name.tw,
+        ...rows[rng.roll(nodeId,key,tables[type])], allocated: !!hooks.allocated?.(nodeId)
+      }));
+    }
+    async function search(type, socketId, targets, progress, signal) {
+      const rows = pool(type), [lo,hi] = bounds[type], table = tables[type];
+      const selected = socketId === 0 ? sockets : [{id:socketId}];
+      if (!targets.length || targets.length>3 || new Set(targets.map(t=>t.id)).size !== targets.length)
+        throw RangeError("请选择 1 至 3 个不同的大点");
+      const required = targets.map(t => {
+        const pos = rows.findIndex(r=>r.id===t.id);
+        if (pos < 0 || !Number.isInteger(t.min) || t.min < 1) throw RangeError("目标无效");
+        return {pos, min:t.min};
+      });
+      const needed = required.reduce((n,r)=>n+r.min,0);
+      const points = new Uint8Array(rows.length);
+      for (const r of required) points[r.pos] = 1;
+      const rng = new Roller(), tally = new Uint8Array(rows.length);
+      const order = (a,b) => b.hits-a.hits || a.socketId-b.socketId || a.seed-b.seed;
+      const top = [], limit = 100;
+      let last = performance.now();
+      for (let i=0; i<selected.length; i++) {
+        const id = selected[i].id, {nodes:all,index} = socket(id);
+        const nodes = all.filter(n => !tree.nodes[n].refOnly);
+        if (nodes.length < needed) continue;
+        for (let seed=lo; seed<=hi; seed++) {
+          if ((seed-lo)%256 === 0) {
+            if (performance.now()-last > 22) {
+              progress?.((i + (seed-lo)/(hi-lo+1))/selected.length);
+              await new Promise(resolve => setTimeout(resolve,0));
+              last = performance.now();
+            }
+            signal?.throwIfAborted();
+          }
+          const key = rng.socketKey(seed,type,index);
+          tally.fill(0);
+          let hits = 0;
+          for (let j=0;j<nodes.length;j++) {
+            const p = rng.roll(nodes[j],key,table);
+            tally[p]++;
+            hits += points[p];
+            if (hits + nodes.length-j-1 < needed) break;
+          }
+          if (hits < needed || (top.length===limit && top[limit-1].hits > hits)) continue;
+          if (required.some(r=>tally[r.pos]<r.min)) continue;
+          const candidate = {socketId:id,seed,hits};
+          if (top.length===limit && order(candidate,top[limit-1])>=0) continue;
+          top.push(candidate);
+          top.sort(order);
+          if (top.length>limit) top.pop();
+        }
+      }
+      signal?.throwIfAborted();
+      progress?.(1);
+      return top;
+    }
+    return {sockets, pool, lookup, search, focus:hooks.focus};
+  }
+  host.Timeless = {create,Roller,steps};
+})(globalThis);
+
+</script>
+  <script>
+/* module: js/timeless_ui.js */
+(function (global) {
+  'use strict';
+
+  var STYLE_ID = 'tj-styles';
+  var MAX_TARGETS = 3;
+  var MAX_PICKER_RENDER = 60;
+  var INSTANCE_SEQ = 0;
+
+  var JEWEL_TYPES = {
+    6: {
+      type: 6,
+      label: '英雄悲劇',
+      rawName: '英雄悲劇',
+      minSeed: 100,
+      maxSeed: 8000
+    },
+    7: {
+      type: 7,
+      label: '不朽恨意',
+      rawName: '不朽恨意',
+      minSeed: 79,
+      maxSeed: 30977
+    }
+  };
+
+  var JEWEL_ORDER = [6, 7];
+
+  // Lightweight Traditional-to-Simplified map for PoE2 notable search matching
+  var T2S_FROM = '劇擊傷護體氣堅韌靈魂獻祭儀復蘇轉換額減閃燒凍電僕從戰吼詛記鋒銳鍛鑄聖潔墮鮮鐵鋼壘毀滅災榮耀虛無恆醒殘襲壓統領域賜禱誓審懲罰導學徒術獵衛騎劍錘雙單頭腳環鍊帶藥劑獲恢復轉觸發機率強度鄰遠投連鎖震盪暈癱瘓緩懼諷損儲備礎總並當每個數量層級階質變異腐褻瀆遺產傳精準運財富圍續時間範圍';
+  var T2S_TO   = '剧击伤护体气坚韧灵魂献祭仪复苏转换额减闪烧冻电仆从战吼诅记锋锐锻铸圣洁堕鲜铁钢垒毁灭灾荣耀虚无恒醒残袭压统领域赐祷誓审惩罚导学徒术猎卫骑剑锤双单头脚环链带药剂获恢复转触发机率强度邻远投连锁震荡晕瘫痪缓惧讽损储备础总并当每个数量层级阶质变异腐亵渎遗产传精准运财富围续时间范围';
+  var T2S_MAP = Object.create(null);
+  for (var ci = 0; ci < T2S_FROM.length && ci < T2S_TO.length; ci++) {
+    T2S_MAP[T2S_FROM.charAt(ci)] = T2S_TO.charAt(ci);
+  }
+
+  var ROOT_CLEANUPS = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  function normalizeSearchText(str) {
+    var s = String(str == null ? '' : str).toLowerCase();
+    var out = '';
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charAt(i);
+      out += T2S_MAP[ch] || ch;
+    }
+    return out;
+  }
+
+  function el(tag, className, attrs, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (attrs) {
+      var keys = Object.keys(attrs);
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        var v = attrs[k];
+        if (v !== undefined && v !== null && v !== false) {
+          node.setAttribute(k, v === true ? '' : String(v));
+        }
+      }
+    }
+    if (text !== undefined && text !== null) {
+      node.textContent = String(text);
+    }
+    return node;
+  }
+
+  function clearNode(node) {
+    while (node.firstChild) {
+      node.removeChild(node.firstChild);
+    }
+  }
+
+  function parsePositiveInt(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!/^\d+$/.test(s)) return NaN;
+    var n = Number(s);
+    return Number.isSafeInteger(n) ? n : NaN;
+  }
+
+  function clamp(num, min, max) {
+    if (num < min) return min;
+    if (num > max) return max;
+    return num;
+  }
+
+  var CSS_TEXT = [
+    '.tj-root,',
+    '.tj-root *,',
+    '.tj-root *::before,',
+    '.tj-root *::after {',
+    '  box-sizing: border-box;',
+    '}',
+    '.tj-root {',
+    '  --tj-bg: #130f0c;',
+    '  --tj-bg-elev: #1c1611;',
+    '  --tj-bg-card: #221a14;',
+    '  --tj-bg-input: #0e0b09;',
+    '  --tj-border: #3d2e20;',
+    '  --tj-border-strong: #6e5232;',
+    '  --tj-gold: #d4af6a;',
+    '  --tj-gold-bright: #ebd096;',
+    '  --tj-gold-dim: #9c7d48;',
+    '  --tj-text: #eee4d2;',
+    '  --tj-text-muted: #b0a088;',
+    '  --tj-ok-bg: #18291d;',
+    '  --tj-ok-border: #497d56;',
+    '  --tj-ok-text: #9be0a8;',
+    '  --tj-err-bg: #2c1513;',
+    '  --tj-err-border: #96443d;',
+    '  --tj-err-text: #f2a9a2;',
+    '  width: 100%;',
+    '  max-width: 400px;',
+    '  min-width: 0;',
+    '  background: radial-gradient(circle at top right, #231a12 0%, var(--tj-bg) 62%);',
+    '  color: var(--tj-text);',
+    '  border: 1px solid var(--tj-border);',
+    '  border-radius: 8px;',
+    '  padding: 12px;',
+    '  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;',
+    '  font-size: 13px;',
+    '  line-height: 1.45;',
+    '  overflow-x: hidden;',
+    '  -webkit-font-smoothing: antialiased;',
+    '}',
+    '.tj-header {',
+    '  display: flex;',
+    '  align-items: center;',
+    '  justify-content: space-between;',
+    '  gap: 8px;',
+    '  padding-bottom: 8px;',
+    '  border-bottom: 1px solid var(--tj-border);',
+    '  margin-bottom: 10px;',
+    '}',
+    '.tj-title {',
+    '  margin: 0;',
+    '  font-size: 15px;',
+    '  font-weight: 700;',
+    '  letter-spacing: 0.4px;',
+    '  color: var(--tj-gold-bright);',
+    '}',
+    '.tj-badge-range {',
+    '  font-size: 11px;',
+    '  color: var(--tj-gold);',
+    '  background: #241b13;',
+    '  border: 1px solid var(--tj-border-strong);',
+    '  border-radius: 999px;',
+    '  padding: 2px 8px;',
+    '  white-space: nowrap;',
+    '}',
+    '.tj-notice {',
+    '  margin: 0 0 10px 0;',
+    '  padding: 7px 9px;',
+    '  background: #20170f;',
+    '  border: 1px solid #594126;',
+    '  border-left: 3px solid var(--tj-gold);',
+    '  border-radius: 4px;',
+    '  font-size: 12px;',
+    '  color: #e4cfa2;',
+    '  line-height: 1.4;',
+    '}',
+    '.tj-jewel-group {',
+    '  display: grid;',
+    '  grid-template-columns: 1fr 1fr;',
+    '  gap: 6px;',
+    '  margin-bottom: 10px;',
+    '}',
+    '.tj-jewel-btn {',
+    '  appearance: none;',
+    '  display: flex;',
+    '  flex-direction: column;',
+    '  align-items: center;',
+    '  justify-content: center;',
+    '  gap: 1px;',
+    '  min-height: 40px;',
+    '  padding: 6px 8px;',
+    '  background: var(--tj-bg-elev);',
+    '  border: 1px solid var(--tj-border);',
+    '  border-radius: 6px;',
+    '  color: var(--tj-text-muted);',
+    '  cursor: pointer;',
+    '  font-family: inherit;',
+    '  font-size: 13px;',
+    '  font-weight: 600;',
+    '  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;',
+    '}',
+    '.tj-jewel-btn:hover {',
+    '  border-color: var(--tj-border-strong);',
+    '  color: var(--tj-text);',
+    '}',
+    '.tj-jewel-btn[aria-checked="true"] {',
+    '  background: linear-gradient(180deg, #352718 0%, #241a10 100%);',
+    '  border-color: var(--tj-gold);',
+    '  color: var(--tj-gold-bright);',
+    '  box-shadow: inset 0 0 0 1px rgba(235, 208, 150, 0.18);',
+    '}',
+    '.tj-jewel-sub {',
+    '  font-size: 11px;',
+    '  font-weight: 400;',
+    '  color: var(--tj-text-muted);',
+    '}',
+    '.tj-jewel-btn[aria-checked="true"] .tj-jewel-sub {',
+    '  color: var(--tj-gold);',
+    '}',
+    '.tj-tabs {',
+    '  display: grid;',
+    '  grid-template-columns: 1fr 1fr;',
+    '  gap: 4px;',
+    '  padding: 3px;',
+    '  background: var(--tj-bg-input);',
+    '  border: 1px solid var(--tj-border);',
+    '  border-radius: 6px;',
+    '  margin-bottom: 10px;',
+    '}',
+    '.tj-tab {',
+    '  appearance: none;',
+    '  min-height: 34px;',
+    '  padding: 6px 8px;',
+    '  border: 1px solid transparent;',
+    '  border-radius: 4px;',
+    '  background: transparent;',
+    '  color: var(--tj-text-muted);',
+    '  font-family: inherit;',
+    '  font-size: 13px;',
+    '  font-weight: 600;',
+    '  cursor: pointer;',
+    '  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;',
+    '}',
+    '.tj-tab:hover {',
+    '  color: var(--tj-text);',
+    '}',
+    '.tj-tab[aria-selected="true"] {',
+    '  background: #2b2016;',
+    '  border-color: var(--tj-border-strong);',
+    '  color: var(--tj-gold-bright);',
+    '}',
+    '.tj-panel[hidden] {',
+    '  display: none;',
+    '}',
+    '.tj-field {',
+    '  margin-bottom: 9px;',
+    '}',
+    '.tj-label-row {',
+    '  display: flex;',
+    '  align-items: baseline;',
+    '  justify-content: space-between;',
+    '  gap: 6px;',
+    '  margin-bottom: 4px;',
+    '}',
+    '.tj-label {',
+    '  font-size: 12px;',
+    '  font-weight: 600;',
+    '  color: var(--tj-gold);',
+    '}',
+    '.tj-hint {',
+    '  font-size: 11px;',
+    '  color: var(--tj-text-muted);',
+    '}',
+    '.tj-row {',
+    '  display: flex;',
+    '  align-items: stretch;',
+    '  gap: 6px;',
+    '}',
+    '.tj-select,',
+    '.tj-input {',
+    '  width: 100%;',
+    '  min-width: 0;',
+    '  min-height: 36px;',
+    '  padding: 6px 9px;',
+    '  background: var(--tj-bg-input);',
+    '  border: 1px solid var(--tj-border);',
+    '  border-radius: 5px;',
+    '  color: var(--tj-text);',
+    '  font-family: inherit;',
+    '  font-size: 13px;',
+    '  transition: border-color 0.15s ease;',
+    '}',
+    '.tj-select:hover,',
+    '.tj-input:hover {',
+    '  border-color: var(--tj-border-strong);',
+    '}',
+    '.tj-select:disabled,',
+    '.tj-input:disabled {',
+    '  opacity: 0.55;',
+    '  cursor: not-allowed;',
+    '}',
+    '.tj-input[aria-invalid="true"] {',
+    '  border-color: var(--tj-err-border);',
+    '}',
+    '.tj-btn {',
+    '  appearance: none;',
+    '  display: inline-flex;',
+    '  align-items: center;',
+    '  justify-content: center;',
+    '  min-height: 36px;',
+    '  padding: 6px 12px;',
+    '  border-radius: 5px;',
+    '  border: 1px solid var(--tj-border-strong);',
+    '  background: #271d14;',
+    '  color: var(--tj-text);',
+    '  font-family: inherit;',
+    '  font-size: 13px;',
+    '  font-weight: 600;',
+    '  white-space: nowrap;',
+    '  cursor: pointer;',
+    '  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;',
+    '}',
+    '.tj-btn:hover:not(:disabled) {',
+    '  background: #33261a;',
+    '  border-color: var(--tj-gold);',
+    '  color: var(--tj-gold-bright);',
+    '}',
+    '.tj-btn:disabled {',
+    '  opacity: 0.45;',
+    '  cursor: not-allowed;',
+    '}',
+    '.tj-btn-primary {',
+    '  background: linear-gradient(180deg, #8b6834 0%, #5e441e 100%);',
+    '  border-color: var(--tj-gold);',
+    '  color: #fdf4df;',
+    '}',
+    '.tj-btn-primary:hover:not(:disabled) {',
+    '  background: linear-gradient(180deg, #9d773d 0%, #6f5023 100%);',
+    '  border-color: var(--tj-gold-bright);',
+    '  color: #ffffff;',
+    '}',
+    '.tj-btn-danger {',
+    '  background: #3c1b18;',
+    '  border-color: #9e4b43;',
+    '  color: #f6c2bc;',
+    '}',
+    '.tj-btn-danger:hover:not(:disabled) {',
+    '  background: #4e221e;',
+    '  border-color: #cc655b;',
+    '  color: #ffe2df;',
+    '}',
+    '.tj-btn-sm {',
+    '  min-height: 28px;',
+    '  padding: 3px 8px;',
+    '  font-size: 12px;',
+    '}',
+    '.tj-btn-full {',
+    '  width: 100%;',
+    '}',
+    '.tj-root button:focus-visible,',
+    '.tj-root input:focus-visible,',
+    '.tj-root select:focus-visible {',
+    '  outline: 2px solid var(--tj-gold-bright);',
+    '  outline-offset: 2px;',
+    '}',
+    '.tj-error {',
+    '  margin: 6px 0 8px 0;',
+    '  padding: 7px 9px;',
+    '  background: var(--tj-err-bg);',
+    '  border: 1px solid var(--tj-err-border);',
+    '  border-radius: 5px;',
+    '  color: var(--tj-err-text);',
+    '  font-size: 12px;',
+    '}',
+    '.tj-error[hidden] {',
+    '  display: none;',
+    '}',
+    '.tj-status-bar {',
+    '  display: flex;',
+    '  align-items: center;',
+    '  justify-content: space-between;',
+    '  flex-wrap: wrap;',
+    '  gap: 6px;',
+    '  margin: 8px 0 6px 0;',
+    '  font-size: 12px;',
+    '  color: var(--tj-text-muted);',
+    '}',
+    '.tj-filter-check {',
+    '  display: inline-flex;',
+    '  align-items: center;',
+    '  gap: 5px;',
+    '  font-size: 12px;',
+    '  color: var(--tj-text);',
+    '  cursor: pointer;',
+    '  user-select: none;',
+    '}',
+    '.tj-filter-check input {',
+    '  accent-color: var(--tj-gold);',
+    '  margin: 0;',
+    '}',
+    '.tj-list {',
+    '  list-style: none;',
+    '  margin: 0;',
+    '  padding: 0;',
+    '  display: flex;',
+    '  flex-direction: column;',
+    '  gap: 6px;',
+    '  max-height: 360px;',
+    '  overflow-y: auto;',
+    '}',
+    '.tj-card {',
+    '  background: var(--tj-bg-card);',
+    '  border: 1px solid var(--tj-border);',
+    '  border-radius: 6px;',
+    '  padding: 8px 9px;',
+    '}',
+    '.tj-card-allocated {',
+    '  border-left: 3px solid var(--tj-ok-border);',
+    '}',
+    '.tj-card-matched {',
+    '  border-color: var(--tj-gold-dim);',
+    '}',
+    '.tj-card-head {',
+    '  display: flex;',
+    '  align-items: flex-start;',
+    '  justify-content: space-between;',
+    '  gap: 8px;',
+    '  margin-bottom: 4px;',
+    '}',
+    '.tj-card-names {',
+    '  min-width: 0;',
+    '  flex: 1;',
+    '  font-size: 13px;',
+    '  line-height: 1.35;',
+    '  word-break: break-word;',
+    '}',
+    '.tj-orig-name {',
+    '  color: var(--tj-text-muted);',
+    '}',
+    '.tj-arrow {',
+    '  color: var(--tj-gold-dim);',
+    '  margin: 0 5px;',
+    '  font-weight: 700;',
+    '}',
+    '.tj-new-name {',
+    '  color: var(--tj-gold-bright);',
+    '  font-weight: 700;',
+    '}',
+    '.tj-card-tags {',
+    '  display: inline-flex;',
+    '  flex-wrap: wrap;',
+    '  gap: 4px;',
+    '  margin-left: 5px;',
+    '  vertical-align: middle;',
+    '}',
+    '.tj-tag {',
+    '  display: inline-block;',
+    '  padding: 1px 5px;',
+    '  border-radius: 3px;',
+    '  font-size: 10px;',
+    '  font-weight: 600;',
+    '  line-height: 1.35;',
+    '}',
+    '.tj-tag-alloc {',
+    '  background: var(--tj-ok-bg);',
+    '  border: 1px solid var(--tj-ok-border);',
+    '  color: var(--tj-ok-text);',
+    '}',
+    '.tj-tag-match {',
+    '  background: #302413;',
+    '  border: 1px solid var(--tj-gold);',
+    '  color: var(--tj-gold-bright);',
+    '}',
+    '.tj-card-desc {',
+    '  margin: 0;',
+    '  font-size: 12px;',
+    '  color: #d8ccb8;',
+    '  white-space: pre-line;',
+    '  word-break: break-word;',
+    '}',
+    '.tj-empty {',
+    '  padding: 14px 10px;',
+    '  text-align: center;',
+    '  color: var(--tj-text-muted);',
+    '  background: var(--tj-bg-elev);',
+    '  border: 1px dashed var(--tj-border);',
+    '  border-radius: 6px;',
+    '  font-size: 12px;',
+    '}',
+    '.tj-picker {',
+    '  position: relative;',
+    '}',
+    '.tj-picker-list {',
+    '  position: relative;',
+    '  z-index: 2;',
+    '  margin-top: 4px;',
+    '  max-height: 190px;',
+    '  overflow-y: auto;',
+    '  background: #120e0b;',
+    '  border: 1px solid var(--tj-border-strong);',
+    '  border-radius: 5px;',
+    '  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);',
+    '}',
+    '.tj-picker-list[hidden] {',
+    '  display: none;',
+    '}',
+    '.tj-picker-opt {',
+    '  display: block;',
+    '  width: 100%;',
+    '  text-align: left;',
+    '  padding: 7px 9px;',
+    '  background: transparent;',
+    '  border: 0;',
+    '  border-bottom: 1px solid #261d15;',
+    '  color: var(--tj-text);',
+    '  font-family: inherit;',
+    '  cursor: pointer;',
+    '}',
+    '.tj-picker-opt:last-child {',
+    '  border-bottom: 0;',
+    '}',
+    '.tj-picker-opt:hover:not(:disabled),',
+    '.tj-picker-opt.tj-picker-active:not(:disabled) {',
+    '  background: #2b2015;',
+    '}',
+    '.tj-picker-opt:disabled {',
+    '  opacity: 0.45;',
+    '  cursor: not-allowed;',
+    '}',
+    '.tj-picker-opt-top {',
+    '  display: flex;',
+    '  align-items: center;',
+    '  justify-content: space-between;',
+    '  gap: 6px;',
+    '  font-size: 12px;',
+    '  font-weight: 600;',
+    '  color: var(--tj-gold-bright);',
+    '}',
+    '.tj-picker-opt-desc {',
+    '  margin-top: 2px;',
+    '  font-size: 11px;',
+    '  color: var(--tj-text-muted);',
+    '  overflow: hidden;',
+    '  text-overflow: ellipsis;',
+    '  white-space: nowrap;',
+    '}',
+    '.tj-picker-note {',
+    '  padding: 6px 9px;',
+    '  font-size: 11px;',
+    '  color: var(--tj-text-muted);',
+    '  text-align: center;',
+    '}',
+    '.tj-targets {',
+    '  list-style: none;',
+    '  margin: 6px 0 0 0;',
+    '  padding: 0;',
+    '  display: flex;',
+    '  flex-direction: column;',
+    '  gap: 6px;',
+    '}',
+    '.tj-target-row {',
+    '  display: flex;',
+    '  align-items: center;',
+    '  justify-content: space-between;',
+    '  gap: 6px;',
+    '  padding: 6px 8px;',
+    '  background: var(--tj-bg-card);',
+    '  border: 1px solid var(--tj-border);',
+    '  border-radius: 5px;',
+    '}',
+    '.tj-target-info {',
+    '  min-width: 0;',
+    '  flex: 1;',
+    '}',
+    '.tj-target-name {',
+    '  font-size: 12px;',
+    '  font-weight: 600;',
+    '  color: var(--tj-gold-bright);',
+    '  overflow: hidden;',
+    '  text-overflow: ellipsis;',
+    '  white-space: nowrap;',
+    '}',
+    '.tj-target-desc {',
+    '  font-size: 11px;',
+    '  color: var(--tj-text-muted);',
+    '  overflow: hidden;',
+    '  text-overflow: ellipsis;',
+    '  white-space: nowrap;',
+    '}',
+    '.tj-target-ctrl {',
+    '  display: inline-flex;',
+    '  align-items: center;',
+    '  gap: 4px;',
+    '  flex-shrink: 0;',
+    '}',
+    '.tj-qty-btn {',
+    '  appearance: none;',
+    '  width: 26px;',
+    '  height: 26px;',
+    '  padding: 0;',
+    '  background: #17120d;',
+    '  border: 1px solid var(--tj-border-strong);',
+    '  border-radius: 4px;',
+    '  color: var(--tj-gold-bright);',
+    '  font-size: 14px;',
+    '  line-height: 1;',
+    '  cursor: pointer;',
+    '}',
+    '.tj-qty-btn:hover:not(:disabled) {',
+    '  border-color: var(--tj-gold);',
+    '  background: #2b2016;',
+    '}',
+    '.tj-qty-btn:disabled {',
+    '  opacity: 0.4;',
+    '  cursor: not-allowed;',
+    '}',
+    '.tj-qty-input {',
+    '  width: 40px;',
+    '  height: 26px;',
+    '  padding: 2px 4px;',
+    '  text-align: center;',
+    '  background: var(--tj-bg-input);',
+    '  border: 1px solid var(--tj-border);',
+    '  border-radius: 4px;',
+    '  color: var(--tj-text);',
+    '  font-family: inherit;',
+    '  font-size: 12px;',
+    '}',
+    '.tj-rm-btn {',
+    '  appearance: none;',
+    '  width: 26px;',
+    '  height: 26px;',
+    '  padding: 0;',
+    '  background: transparent;',
+    '  border: 1px solid transparent;',
+    '  border-radius: 4px;',
+    '  color: var(--tj-text-muted);',
+    '  font-size: 15px;',
+    '  line-height: 1;',
+    '  cursor: pointer;',
+    '}',
+    '.tj-rm-btn:hover {',
+    '  color: var(--tj-err-text);',
+    '  border-color: var(--tj-err-border);',
+    '  background: var(--tj-err-bg);',
+    '}',
+    '.tj-actions {',
+    '  display: flex;',
+    '  gap: 6px;',
+    '  margin-top: 8px;',
+    '}',
+    '.tj-progress-wrap {',
+    '  margin-top: 8px;',
+    '}',
+    '.tj-progress-wrap[hidden] {',
+    '  display: none;',
+    '}',
+    '.tj-progress-head {',
+    '  display: flex;',
+    '  justify-content: space-between;',
+    '  font-size: 11px;',
+    '  color: var(--tj-text-muted);',
+    '  margin-bottom: 4px;',
+    '}',
+    '.tj-progress-track {',
+    '  width: 100%;',
+    '  height: 7px;',
+    '  background: var(--tj-bg-input);',
+    '  border: 1px solid var(--tj-border);',
+    '  border-radius: 999px;',
+    '  overflow: hidden;',
+    '}',
+    '.tj-progress-fill {',
+    '  height: 100%;',
+    '  width: 0%;',
+    '  background: linear-gradient(90deg, #9c7538 0%, #e8c782 100%);',
+    '  transition: width 0.08s linear;',
+    '}',
+    '.tj-result-item {',
+    '  flex-shrink: 0;',
+    '  display: flex;',
+    '  align-items: stretch;',
+    '  gap: 6px;',
+    '  background: var(--tj-bg-card);',
+    '  border: 1px solid var(--tj-border);',
+    '  border-radius: 6px;',
+    '  overflow: hidden;',
+    '}',
+    '.tj-result-item:hover {',
+    '  border-color: var(--tj-gold);',
+    '}',
+    '.tj-result-main {',
+    '  appearance: none;',
+    '  flex: 1;',
+    '  min-width: 0;',
+    '  text-align: left;',
+    '  padding: 8px 9px;',
+    '  background: transparent;',
+    '  border: 0;',
+    '  color: var(--tj-text);',
+    '  font-family: inherit;',
+    '  cursor: pointer;',
+    '}',
+    '.tj-result-main:hover {',
+    '  background: #2b2117;',
+    '}',
+    '.tj-result-top {',
+    '  display: flex;',
+    '  align-items: center;',
+    '  flex-wrap: wrap;',
+    '  gap: 6px;',
+    '  margin-bottom: 3px;',
+    '}',
+    '.tj-result-socket {',
+    '  padding: 1px 6px;',
+    '  border-radius: 3px;',
+    '  background: #2f2317;',
+    '  border: 1px solid var(--tj-border-strong);',
+    '  color: var(--tj-gold);',
+    '  font-size: 11px;',
+    '  font-weight: 700;',
+    '}',
+    '.tj-result-seed {',
+    '  font-size: 13px;',
+    '  font-weight: 700;',
+    '  color: var(--tj-gold-bright);',
+    '}',
+    '.tj-result-hits {',
+    '  display: flex;',
+    '  flex-wrap: wrap;',
+    '  gap: 4px;',
+    '}',
+    '.tj-hit-pill {',
+    '  display: inline-block;',
+    '  padding: 1px 6px;',
+    '  border-radius: 999px;',
+    '  background: #17120d;',
+    '  border: 1px solid var(--tj-border);',
+    '  color: #dfd0b4;',
+    '  font-size: 11px;',
+    '}',
+    '.tj-result-side {',
+    '  display: flex;',
+    '  align-items: center;',
+    '  padding: 6px 6px 6px 0;',
+    '}',
+    '@media (max-width: 480px) {',
+    '  .tj-root {',
+    '    max-width: 100%;',
+    '    padding: 10px;',
+    '    border-radius: 6px;',
+    '  }',
+    '  .tj-select,',
+    '  .tj-input {',
+    '    min-height: 40px;',
+    '    font-size: 14px;',
+    '  }',
+    '  .tj-btn {',
+    '    min-height: 40px;',
+    '  }',
+    '  .tj-btn-sm {',
+    '    min-height: 32px;',
+    '  }',
+    '}'
+  ].join('\n');
+
+  function ensureStyles() {
+    if (typeof document === 'undefined') return;
+    if (document.getElementById(STYLE_ID)) return;
+    var style = document.createElement('style');
+    style.id = STYLE_ID;
+    style.textContent = CSS_TEXT;
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  function mountTimeless(root, api) {
+    if (!root || root.nodeType !== 1) {
+      throw new TypeError('mountTimeless requires a valid DOM Element as root');
+    }
+    if (!api || typeof api !== 'object') {
+      throw new TypeError('mountTimeless requires an api object');
+    }
+
+    ensureStyles();
+
+    if (ROOT_CLEANUPS && ROOT_CLEANUPS.has(root)) {
+      try {
+        ROOT_CLEANUPS.get(root)();
+      } catch (_) {}
+      ROOT_CLEANUPS.delete(root);
+    }
+
+    var instId = 'tj-' + (++INSTANCE_SEQ);
+    var sockets = Array.isArray(api.sockets) ? api.sockets.slice() : [];
+    var socketMap = Object.create(null);
+    for (var si = 0; si < sockets.length; si++) {
+      var sk = sockets[si];
+      if (sk && sk.id != null) {
+        socketMap[String(sk.id)] = sk.code != null ? String(sk.code) : ('#' + sk.id);
+      }
+    }
+
+    var poolCache = Object.create(null);
+    var poolMapCache = Object.create(null);
+
+    function getPool(type) {
+      var key = String(type);
+      if (poolCache[key]) return poolCache[key];
+      var raw = [];
+      try {
+        var res = typeof api.pool === 'function' ? api.pool(type) : [];
+        if (Array.isArray(res)) raw = res;
+      } catch (_) {
+        raw = [];
+      }
+      var list = [];
+      var byId = Object.create(null);
+      for (var i = 0; i < raw.length; i++) {
+        var item = raw[i];
+        if (!item || item.id == null) continue;
+        var idStr = String(item.id);
+        var nameStr = item.name != null ? String(item.name) : idStr;
+        var textStr = item.text != null ? String(item.text) : '';
+        var entry = {
+          id: idStr,
+          name: nameStr,
+          text: textStr,
+          _search: normalizeSearchText(nameStr + ' ' + textStr + ' ' + idStr + ' ' + [item.cn, item.en].flat().join(' '))
+        };
+        list.push(entry);
+        byId[idStr] = entry;
+      }
+      poolCache[key] = list;
+      poolMapCache[key] = byId;
+      return list;
+    }
+
+    function getPoolMap(type) {
+      getPool(type);
+      return poolMapCache[String(type)] || Object.create(null);
+    }
+
+    var state = {
+      type: 6,
+      mode: 'lookup', // 'lookup' | 'search'
+      lookupSocketId: sockets.length > 0 ? sockets[0].id : null,
+      lookupSeed: '',
+      lookupItems: null,
+      lookupOnlyAllocated: false,
+      lookupHighlightIds: Object.create(null),
+      searchSocketId: 0, // 0 = all sockets
+      targets: [], // [{ id, min }]
+      pickerQuery: '',
+      pickerOpen: false,
+      pickerActiveIdx: -1,
+      searching: false,
+      searchToken: 0,
+      abortController: null,
+      searchResults: null,
+      searchStatusText: ''
+    };
+
+    clearNode(root);
+
+    var container = el('section', 'tj-root', {
+      'aria-label': '军团珠宝查询面板',
+      'data-tj-instance': instId
+    });
+
+    // Header
+    var header = el('div', 'tj-header');
+    var title = el('h2', 'tj-title', { id: instId + '-title' }, '军团珠宝查询');
+    var rangeBadge = el('span', 'tj-badge-range', { 'data-tj-range': '' });
+    header.appendChild(title);
+    header.appendChild(rangeBadge);
+    container.appendChild(header);
+
+    // Base notable notice (required)
+    var notice = el(
+      'p',
+      'tj-notice',
+      { role: 'note' },
+      '只查基础大点，不含亵渎与基石。反查排除涂油专属点，按命中数最多显示 100 条。'
+    );
+    container.appendChild(notice);
+
+    // Jewel type radio group
+    var jewelGroup = el('div', 'tj-jewel-group', {
+      role: 'radiogroup',
+      'aria-label': '选择军团珠宝类型'
+    });
+    var jewelBtns = Object.create(null);
+    for (var ji = 0; ji < JEWEL_ORDER.length; ji++) {
+      (function (jType) {
+        var meta = JEWEL_TYPES[jType];
+        var btn = el('button', 'tj-jewel-btn', {
+          type: 'button',
+          role: 'radio',
+          'aria-checked': jType === state.type ? 'true' : 'false',
+          'data-tj-type': String(jType)
+        });
+        btn.appendChild(el('span', null, null, meta.label));
+        btn.appendChild(el('span', 'tj-jewel-sub', null, meta.minSeed + '–' + meta.maxSeed));
+        btn.addEventListener('click', function () {
+          setJewelType(jType);
+        });
+        jewelBtns[jType] = btn;
+        jewelGroup.appendChild(btn);
+      })(JEWEL_ORDER[ji]);
+    }
+    container.appendChild(jewelGroup);
+
+    // Mode tabs
+    var tabList = el('div', 'tj-tabs', {
+      role: 'tablist',
+      'aria-label': '查询模式'
+    });
+    var tabLookup = el('button', 'tj-tab', {
+      type: 'button',
+      role: 'tab',
+      id: instId + '-tab-lookup',
+      'aria-selected': 'true',
+      'aria-controls': instId + '-panel-lookup',
+      'data-tj-tab': 'lookup'
+    }, '单孔查询');
+    var tabSearch = el('button', 'tj-tab', {
+      type: 'button',
+      role: 'tab',
+      id: instId + '-tab-search',
+      'aria-selected': 'false',
+      'aria-controls': instId + '-panel-search',
+      tabindex: '-1',
+      'data-tj-tab': 'search'
+    }, '目标反查');
+    tabList.appendChild(tabLookup);
+    tabList.appendChild(tabSearch);
+    container.appendChild(tabList);
+
+    // ========================
+    // Panel 1: Single Lookup
+    // ========================
+    var panelLookup = el('div', 'tj-panel', {
+      role: 'tabpanel',
+      id: instId + '-panel-lookup',
+      'aria-labelledby': instId + '-tab-lookup'
+    });
+
+    var lookupForm = el('form', null, { novalidate: '' });
+
+    // Socket select + Focus button
+    var socketField = el('div', 'tj-field');
+    var socketLabelRow = el('div', 'tj-label-row');
+    socketLabelRow.appendChild(el('label', 'tj-label', { for: instId + '-lookup-socket' }, '珠宝孔位'));
+    socketLabelRow.appendChild(el('span', 'tj-hint', null, sockets.length > 0 ? ('共 ' + sockets.length + ' 孔') : '无孔位'));
+    socketField.appendChild(socketLabelRow);
+
+    var socketRow = el('div', 'tj-row');
+    var lookupSocketSelect = el('select', 'tj-select', {
+      id: instId + '-lookup-socket',
+      'aria-label': '选择珠宝孔位',
+      'data-tj-lookup-socket': ''
+    });
+    if (sockets.length === 0) {
+      lookupSocketSelect.appendChild(el('option', null, { value: '' }, '暂无可用孔位'));
+      lookupSocketSelect.disabled = true;
+    } else {
+      for (var lsi = 0; lsi < sockets.length; lsi++) {
+        var ls = sockets[lsi];
+        lookupSocketSelect.appendChild(
+          el('option', null, { value: String(ls.id) }, String(ls.code != null ? ls.code : ('#' + ls.id)))
+        );
+      }
+      lookupSocketSelect.value = String(state.lookupSocketId);
+    }
+
+    var focusSocketBtn = el('button', 'tj-btn', {
+      type: 'button',
+      'data-tj-focus-socket': '',
+      disabled: sockets.length === 0
+    }, '定位孔位');
+    socketRow.appendChild(lookupSocketSelect);
+    socketRow.appendChild(focusSocketBtn);
+    socketField.appendChild(socketRow);
+    lookupForm.appendChild(socketField);
+
+    // Seed input + Submit button
+    var seedField = el('div', 'tj-field');
+    var seedLabelRow = el('div', 'tj-label-row');
+    seedLabelRow.appendChild(el('label', 'tj-label', { for: instId + '-seed' }, '珠宝种子编号'));
+    var seedRangeHint = el('span', 'tj-hint', { id: instId + '-seed-hint' });
+    seedLabelRow.appendChild(seedRangeHint);
+    seedField.appendChild(seedLabelRow);
+
+    var seedRow = el('div', 'tj-row');
+    var seedInput = el('input', 'tj-input', {
+      id: instId + '-seed',
+      type: 'number',
+      inputmode: 'numeric',
+      step: '1',
+      'aria-describedby': instId + '-seed-hint',
+      'data-tj-lookup-seed': '',
+      disabled: sockets.length === 0
+    });
+    var lookupSubmitBtn = el('button', 'tj-btn tj-btn-primary', {
+      type: 'submit',
+      'data-tj-lookup-submit': '',
+      disabled: sockets.length === 0
+    }, '查询');
+    seedRow.appendChild(seedInput);
+    seedRow.appendChild(lookupSubmitBtn);
+    seedField.appendChild(seedRow);
+    lookupForm.appendChild(seedField);
+
+    panelLookup.appendChild(lookupForm);
+
+    var lookupError = el('div', 'tj-error', { role: 'alert', hidden: '' });
+    panelLookup.appendChild(lookupError);
+
+    var lookupStatusBar = el('div', 'tj-status-bar', { hidden: '' });
+    var lookupSummary = el('span', null, { role: 'status', 'aria-live': 'polite' });
+    var onlyAllocLabel = el('label', 'tj-filter-check');
+    var onlyAllocCheckbox = el('input', null, { type: 'checkbox' });
+    onlyAllocLabel.appendChild(onlyAllocCheckbox);
+    onlyAllocLabel.appendChild(el('span', null, null, '仅看已点'));
+    lookupStatusBar.appendChild(lookupSummary);
+    lookupStatusBar.appendChild(onlyAllocLabel);
+    panelLookup.appendChild(lookupStatusBar);
+
+    var lookupResultBox = el('div', null, { 'data-tj-lookup-results': '' });
+    panelLookup.appendChild(lookupResultBox);
+
+    container.appendChild(panelLookup);
+
+    // ========================
+    // Panel 2: Reverse Search
+    // ========================
+    var panelSearch = el('div', 'tj-panel', {
+      role: 'tabpanel',
+      id: instId + '-panel-search',
+      'aria-labelledby': instId + '-tab-search',
+      hidden: ''
+    });
+
+    // Search socket scope
+    var searchSocketField = el('div', 'tj-field');
+    var searchSocketLabelRow = el('div', 'tj-label-row');
+    searchSocketLabelRow.appendChild(el('label', 'tj-label', { for: instId + '-search-socket' }, '反查范围'));
+    searchSocketField.appendChild(searchSocketLabelRow);
+
+    var searchSocketSelect = el('select', 'tj-select', {
+      id: instId + '-search-socket',
+      'aria-label': '选择反查孔位范围',
+      'data-tj-search-socket': '',
+      disabled: sockets.length === 0
+    });
+    if (sockets.length === 0) {
+      searchSocketSelect.appendChild(el('option', null, { value: '0' }, '暂无可用孔位'));
+    } else {
+      searchSocketSelect.appendChild(
+        el('option', null, { value: '0' }, '全部孔位（共 ' + sockets.length + ' 孔）')
+      );
+      for (var ssi = 0; ssi < sockets.length; ssi++) {
+        var ss = sockets[ssi];
+        searchSocketSelect.appendChild(
+          el('option', null, { value: String(ss.id) }, '仅 ' + String(ss.code != null ? ss.code : ('#' + ss.id)))
+        );
+      }
+      searchSocketSelect.value = '0';
+    }
+    searchSocketField.appendChild(searchSocketSelect);
+    panelSearch.appendChild(searchSocketField);
+
+    // Target picker
+    var targetField = el('div', 'tj-field');
+    var targetLabelRow = el('div', 'tj-label-row');
+    targetLabelRow.appendChild(el('label', 'tj-label', { for: instId + '-picker' }, '目标基础大点'));
+    var targetCounter = el('span', 'tj-hint', { 'data-tj-target-count': '' }, '已选 0 / 3（不同目标）');
+    targetLabelRow.appendChild(targetCounter);
+    targetField.appendChild(targetLabelRow);
+
+    var pickerWrap = el('div', 'tj-picker');
+    var pickerInput = el('input', 'tj-input', {
+      id: instId + '-picker',
+      type: 'text',
+      autocomplete: 'off',
+      role: 'combobox',
+      'aria-expanded': 'false',
+      'aria-autocomplete': 'list',
+      'aria-controls': instId + '-picker-list',
+      placeholder: '搜索并添加目标大点（最多 3 条）'
+    });
+    var pickerList = el('div', 'tj-picker-list', {
+      id: instId + '-picker-list',
+      role: 'listbox',
+      'aria-label': '可选目标大点列表',
+      hidden: ''
+    });
+    pickerWrap.appendChild(pickerInput);
+    pickerWrap.appendChild(pickerList);
+    targetField.appendChild(pickerWrap);
+
+    var selectedTargetsList = el('ul', 'tj-targets', {
+      'aria-label': '已选目标列表',
+      'data-tj-targets': ''
+    });
+    targetField.appendChild(selectedTargetsList);
+    panelSearch.appendChild(targetField);
+
+    // Search action buttons
+    var actionRow = el('div', 'tj-actions');
+    var searchStartBtn = el('button', 'tj-btn tj-btn-primary tj-btn-full', {
+      type: 'button',
+      'data-tj-search-start': '',
+      disabled: true
+    }, '开始反查');
+    var searchCancelBtn = el('button', 'tj-btn tj-btn-danger', {
+      type: 'button',
+      'data-tj-search-cancel': '',
+      hidden: ''
+    }, '取消');
+    actionRow.appendChild(searchStartBtn);
+    actionRow.appendChild(searchCancelBtn);
+    panelSearch.appendChild(actionRow);
+
+    // Progress bar
+    var progressWrap = el('div', 'tj-progress-wrap', { hidden: '' });
+    var progressHead = el('div', 'tj-progress-head');
+    var progressLabel = el('span', null, null, '反查进度');
+    var progressPct = el('span', null, { 'data-tj-progress-text': '' }, '0%');
+    progressHead.appendChild(progressLabel);
+    progressHead.appendChild(progressPct);
+    var progressTrack = el('div', 'tj-progress-track', {
+      role: 'progressbar',
+      'aria-label': '反查进度',
+      'aria-valuemin': '0',
+      'aria-valuemax': '100',
+      'aria-valuenow': '0'
+    });
+    var progressFill = el('div', 'tj-progress-fill');
+    progressTrack.appendChild(progressFill);
+    progressWrap.appendChild(progressHead);
+    progressWrap.appendChild(progressTrack);
+    panelSearch.appendChild(progressWrap);
+
+    var searchError = el('div', 'tj-error', { role: 'alert', hidden: '' });
+    panelSearch.appendChild(searchError);
+
+    var searchStatusBar = el('div', 'tj-status-bar', { hidden: '' });
+    var searchSummary = el('span', null, { role: 'status', 'aria-live': 'polite' });
+    searchStatusBar.appendChild(searchSummary);
+    panelSearch.appendChild(searchStatusBar);
+
+    var searchResultBox = el('div', null, { 'data-tj-search-results': '' });
+    panelSearch.appendChild(searchResultBox);
+
+    container.appendChild(panelSearch);
+    root.appendChild(container);
+
+    // ========================
+    // Helpers & Rendering
+    // ========================
+    function showError(boxEl, msg) {
+      if (!msg) {
+        boxEl.textContent = '';
+        boxEl.hidden = true;
+      } else {
+        boxEl.textContent = String(msg);
+        boxEl.hidden = false;
+      }
+    }
+
+    function updateJewelUI() {
+      var meta = JEWEL_TYPES[state.type];
+      rangeBadge.textContent = meta.minSeed + '–' + meta.maxSeed;
+      seedRangeHint.textContent = '范围 ' + meta.minSeed + '–' + meta.maxSeed;
+      seedInput.min = String(meta.minSeed);
+      seedInput.max = String(meta.maxSeed);
+      seedInput.placeholder = '输入 ' + meta.minSeed + '–' + meta.maxSeed + ' 之间的整数';
+      for (var i = 0; i < JEWEL_ORDER.length; i++) {
+        var t = JEWEL_ORDER[i];
+        jewelBtns[t].setAttribute('aria-checked', t === state.type ? 'true' : 'false');
+      }
+    }
+
+    function setMode(nextMode, focusTab) {
+      state.mode = nextMode === 'search' ? 'search' : 'lookup';
+      var isLookup = state.mode === 'lookup';
+      tabLookup.setAttribute('aria-selected', isLookup ? 'true' : 'false');
+      tabLookup.setAttribute('tabindex', isLookup ? '0' : '-1');
+      tabSearch.setAttribute('aria-selected', isLookup ? 'false' : 'true');
+      tabSearch.setAttribute('tabindex', isLookup ? '-1' : '0');
+      panelLookup.hidden = !isLookup;
+      panelSearch.hidden = isLookup;
+      if (isLookup) {
+        if (state.searching) cancelActiveSearch();
+        closePicker();
+      }
+      if (focusTab) {
+        (isLookup ? tabLookup : tabSearch).focus();
+      }
+    }
+
+    function cancelActiveSearch(reasonText) {
+      var hadActive = state.searching;
+      state.searchToken++;
+      if (state.abortController) {
+        try {
+          state.abortController.abort();
+        } catch (_) {}
+        state.abortController = null;
+      }
+      state.searching = false;
+      searchCancelBtn.hidden = true;
+      progressWrap.hidden = true;
+      updateSearchStartState();
+      if (hadActive && reasonText) {
+        state.searchStatusText = reasonText;
+        searchSummary.textContent = reasonText;
+        searchStatusBar.hidden = false;
+      }
+    }
+
+    function setJewelType(nextType) {
+      if (!JEWEL_TYPES[nextType] || nextType === state.type) return;
+      cancelActiveSearch();
+      state.type = nextType;
+      invalidateLookup();
+      state.targets = [];
+      state.pickerQuery = '';
+      pickerInput.value = '';
+      closePicker();
+      state.lookupItems = null;
+      state.lookupHighlightIds = Object.create(null);
+      state.searchResults = null;
+      state.searchStatusText = '';
+      showError(lookupError, '');
+      showError(searchError, '');
+      seedInput.removeAttribute('aria-invalid');
+      lookupStatusBar.hidden = true;
+      clearNode(lookupResultBox);
+      searchStatusBar.hidden = true;
+      clearNode(searchResultBox);
+      updateJewelUI();
+      renderTargets();
+      updateSearchStartState();
+    }
+
+    function safeFocus(socketId, nodeId) {
+      if (typeof api.focus !== 'function') return;
+      try {
+        if (nodeId === undefined) {
+          api.focus(socketId);
+        } else {
+          api.focus(socketId, nodeId);
+        }
+      } catch (_) {}
+    }
+
+    function runLookup(socketId, seedNum, highlightMap) {
+      var meta = JEWEL_TYPES[state.type];
+      showError(lookupError, '');
+      seedInput.removeAttribute('aria-invalid');
+
+      if (sockets.length === 0 || socketId == null || !socketMap[String(socketId)]) {
+        showError(lookupError, '请先选择有效的珠宝孔位。');
+        return false;
+      }
+      if (!Number.isSafeInteger(seedNum) || seedNum < meta.minSeed || seedNum > meta.maxSeed) {
+        seedInput.setAttribute('aria-invalid', 'true');
+        showError(
+          lookupError,
+          meta.label + '的种子必须为 ' + meta.minSeed + ' 至 ' + meta.maxSeed + ' 之间的整数。'
+        );
+        return false;
+      }
+
+      var result;
+      try {
+        result = typeof api.lookup === 'function' ? api.lookup(state.type, seedNum, socketId) : [];
+      } catch (err) {
+        showError(lookupError, '查询失败：' + (err && err.message ? err.message : '未知错误'));
+        return false;
+      }
+
+      state.lookupSocketId = socketId;
+      state.lookupSeed = String(seedNum);
+      state.lookupItems = Array.isArray(result) ? result : [];
+      state.lookupHighlightIds = highlightMap || Object.create(null);
+      renderLookupResults();
+      api.preview?.(socketId, seedNum, state.lookupItems);
+      return true;
+    }
+
+    function renderLookupResults() {
+      clearNode(lookupResultBox);
+      if (state.lookupItems === null) {
+        lookupStatusBar.hidden = true;
+        return;
+      }
+
+      var allItems = state.lookupItems;
+      var allocCount = 0;
+      for (var i = 0; i < allItems.length; i++) {
+        if (allItems[i] && allItems[i].allocated) allocCount++;
+      }
+
+      var socketCode = socketMap[String(state.lookupSocketId)] || ('#' + state.lookupSocketId);
+      lookupSummary.textContent =
+        socketCode + ' · 种子 ' + state.lookupSeed + ' · 共 ' + allItems.length + ' 个替换（已点 ' + allocCount + '）';
+      lookupStatusBar.hidden = false;
+
+      var visible = state.lookupOnlyAllocated
+        ? allItems.filter(function (it) { return it && it.allocated; })
+        : allItems;
+
+      if (visible.length === 0) {
+        lookupResultBox.appendChild(
+          el(
+            'div',
+            'tj-empty',
+            null,
+            allItems.length === 0
+              ? '该孔位范围内无可替换的基础大点。'
+              : '当前条件下无已点亮的基础大点，可取消“仅看已点”。'
+          )
+        );
+        return;
+      }
+
+      var ul = el('ul', 'tj-list', { 'aria-label': '单孔替换结果列表' });
+      var frag = document.createDocumentFragment();
+
+      for (var j = 0; j < visible.length; j++) {
+        (function (item) {
+          if (!item) return;
+          var isAlloc = Boolean(item.allocated);
+          var isMatched = item.id != null && Boolean(state.lookupHighlightIds[String(item.id)]);
+          var cardClass = 'tj-card' + (isAlloc ? ' tj-card-allocated' : '') + (isMatched ? ' tj-card-matched' : '');
+          var li = el('li', cardClass, {
+            'data-tj-node-id': item.nodeId != null ? String(item.nodeId) : ''
+          });
+
+          var head = el('div', 'tj-card-head');
+          var names = el('div', 'tj-card-names');
+          names.appendChild(el('span', 'tj-orig-name', null, item.original != null ? item.original : '未知天赋'));
+          names.appendChild(el('span', 'tj-arrow', { 'aria-hidden': 'true' }, '→'));
+          names.appendChild(el('span', 'tj-new-name', null, item.name != null ? item.name : (item.id != null ? item.id : '未知替换')));
+
+          if (isAlloc || isMatched) {
+            var tags = el('span', 'tj-card-tags');
+            if (isAlloc) tags.appendChild(el('span', 'tj-tag tj-tag-alloc', null, '已点'));
+            if (isMatched) tags.appendChild(el('span', 'tj-tag tj-tag-match', null, '命中目标'));
+            names.appendChild(tags);
+          }
+
+          var locateBtn = el('button', 'tj-btn tj-btn-sm', {
+            type: 'button',
+            'data-tj-focus-node': item.nodeId != null ? String(item.nodeId) : '',
+            'aria-label': '定位到 ' + String(item.original != null ? item.original : '该天赋')
+          }, '定位');
+          locateBtn.addEventListener('click', function () {
+            safeFocus(state.lookupSocketId, item.nodeId);
+          });
+
+          head.appendChild(names);
+          head.appendChild(locateBtn);
+          li.appendChild(head);
+
+          if (item.text != null && String(item.text).trim() !== '') {
+            li.appendChild(el('p', 'tj-card-desc', null, String(item.text)));
+          }
+
+          frag.appendChild(li);
+        })(visible[j]);
+      }
+
+      ul.appendChild(frag);
+      lookupResultBox.appendChild(ul);
+    }
+
+    // ========================
+    // Target Picker & Targets
+    // ========================
+    function hasTarget(idStr) {
+      for (var i = 0; i < state.targets.length; i++) {
+        if (state.targets[i].id === idStr) return true;
+      }
+      return false;
+    }
+
+    function openPicker() {
+      if (state.targets.length >= MAX_TARGETS) {
+        closePicker();
+        return;
+      }
+      state.pickerOpen = true;
+      pickerInput.setAttribute('aria-expanded', 'true');
+      pickerList.hidden = false;
+      renderPickerOptions();
+    }
+
+    function closePicker() {
+      state.pickerOpen = false;
+      state.pickerActiveIdx = -1;
+      pickerInput.setAttribute('aria-expanded', 'false');
+      pickerList.hidden = true;
+    }
+
+    function getFilteredPool() {
+      var pool = getPool(state.type);
+      var q = normalizeSearchText(state.pickerQuery).trim();
+      if (!q) return pool;
+      var parts = q.split(/\s+/);
+      var out = [];
+      for (var i = 0; i < pool.length; i++) {
+        var entry = pool[i];
+        var ok = true;
+        for (var p = 0; p < parts.length; p++) {
+          if (entry._search.indexOf(parts[p]) === -1) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) out.push(entry);
+      }
+      return out;
+    }
+
+    function renderPickerOptions() {
+      clearNode(pickerList);
+      if (!state.pickerOpen) return;
+
+      var matched = getFilteredPool();
+      if (matched.length === 0) {
+        pickerList.appendChild(el('div', 'tj-picker-note', null, '未匹配到可选大点'));
+        state.pickerActiveIdx = -1;
+        return;
+      }
+
+      var limit = Math.min(matched.length, MAX_PICKER_RENDER);
+      var frag = document.createDocumentFragment();
+      var atMax = state.targets.length >= MAX_TARGETS;
+
+      for (var i = 0; i < limit; i++) {
+        (function (entry, idx) {
+          var selected = hasTarget(entry.id);
+          var disabled = selected || atMax;
+          var cls = 'tj-picker-opt' + (idx === state.pickerActiveIdx ? ' tj-picker-active' : '');
+          var btn = el('button', cls, {
+            type: 'button',
+            role: 'option',
+            'aria-selected': selected ? 'true' : 'false',
+            'aria-disabled': disabled ? 'true' : 'false',
+            'data-tj-pool-id': entry.id,
+            disabled: disabled
+          });
+
+          var top = el('div', 'tj-picker-opt-top');
+          top.appendChild(el('span', null, null, entry.name));
+          if (selected) {
+            top.appendChild(el('span', 'tj-tag tj-tag-match', null, '已选'));
+          }
+          btn.appendChild(top);
+
+          if (entry.text) {
+            btn.appendChild(el('div', 'tj-picker-opt-desc', null, entry.text.replace(/\s+/g, ' ')));
+          }
+
+          btn.addEventListener('click', function () {
+            addTarget(entry.id);
+          });
+          frag.appendChild(btn);
+        })(matched[i], i);
+      }
+
+      if (matched.length > limit) {
+        frag.appendChild(
+          el('div', 'tj-picker-note', null, '仅显示前 ' + limit + ' / 共 ' + matched.length + ' 项，请输入关键词缩小范围')
+        );
+      }
+      pickerList.appendChild(frag);
+    }
+
+    function addTarget(idStr) {
+      if (state.targets.length >= MAX_TARGETS) return;
+      if (hasTarget(idStr)) return;
+      var poolMap = getPoolMap(state.type);
+      if (!poolMap[idStr]) return;
+
+      invalidateSearch();
+      state.targets.push({ id: idStr, min: 1 });
+      state.pickerQuery = '';
+      pickerInput.value = '';
+      state.pickerActiveIdx = -1;
+      showError(searchError, '');
+      renderTargets();
+      updateSearchStartState();
+
+      if (state.targets.length >= MAX_TARGETS) {
+        closePicker();
+      } else if (state.pickerOpen) {
+        renderPickerOptions();
+      }
+    }
+
+    function invalidateSearch() {
+      cancelActiveSearch();
+      clearNode(searchResultBox);
+      searchStatusBar.hidden = true;
+    }
+    function removeTarget(idStr) {
+      invalidateSearch();
+      state.targets = state.targets.filter(function (t) { return t.id !== idStr; });
+      renderTargets();
+      updateSearchStartState();
+      if (state.pickerOpen) {
+        renderPickerOptions();
+      }
+    }
+
+    function updateTargetMin(idStr, nextMin) {
+      var clamped = clamp(Math.floor(nextMin), 1, 99);
+      for (var i = 0; i < state.targets.length; i++) {
+        if (state.targets[i].id === idStr) {
+          if (state.targets[i].min !== clamped) invalidateSearch();
+          state.targets[i].min = clamped;
+          break;
+        }
+      }
+    }
+
+    function renderTargets() {
+      clearNode(selectedTargetsList);
+      var count = state.targets.length;
+      targetCounter.textContent = '已选 ' + count + ' / ' + MAX_TARGETS + '（不同目标）';
+
+      var atMax = count >= MAX_TARGETS;
+      pickerInput.disabled = atMax;
+      pickerInput.placeholder = atMax
+        ? '已达上限（最多 3 条不同目标）'
+        : '搜索并添加目标大点（最多 3 条）';
+
+      if (count === 0) return;
+
+      var poolMap = getPoolMap(state.type);
+      var frag = document.createDocumentFragment();
+
+      for (var i = 0; i < count; i++) {
+        (function (target) {
+          var meta = poolMap[target.id] || { id: target.id, name: target.id, text: '' };
+          var li = el('li', 'tj-target-row', { 'data-tj-target-id': target.id });
+
+          var info = el('div', 'tj-target-info');
+          info.appendChild(el('div', 'tj-target-name', { title: meta.name }, meta.name));
+          if (meta.text) {
+            info.appendChild(el('div', 'tj-target-desc', { title: meta.text }, meta.text.replace(/\s+/g, ' ')));
+          }
+
+          var ctrl = el('div', 'tj-target-ctrl');
+          var decBtn = el('button', 'tj-qty-btn', {
+            type: 'button',
+            'aria-label': '减少 ' + meta.name + ' 数量',
+            disabled: target.min <= 1
+          }, '−');
+          var qtyInput = el('input', 'tj-qty-input', {
+            type: 'number',
+            inputmode: 'numeric',
+            min: '1',
+            max: '99',
+            step: '1',
+            value: String(target.min),
+            'aria-label': meta.name + ' 至少数量'
+          });
+          var incBtn = el('button', 'tj-qty-btn', {
+            type: 'button',
+            'aria-label': '增加 ' + meta.name + ' 数量',
+            disabled: target.min >= 99
+          }, '+');
+          var rmBtn = el('button', 'tj-rm-btn', {
+            type: 'button',
+            'aria-label': '移除目标 ' + meta.name
+          }, '×');
+
+          function syncQty(val) {
+            updateTargetMin(target.id, val);
+            qtyInput.value = String(target.min);
+            decBtn.disabled = target.min <= 1;
+            incBtn.disabled = target.min >= 99;
+          }
+
+          decBtn.addEventListener('click', function () {
+            syncQty(target.min - 1);
+          });
+          incBtn.addEventListener('click', function () {
+            syncQty(target.min + 1);
+          });
+          qtyInput.addEventListener('change', function () {
+            var n = parsePositiveInt(qtyInput.value);
+            syncQty(Number.isNaN(n) ? 1 : n);
+          });
+          rmBtn.addEventListener('click', function () {
+            removeTarget(target.id);
+          });
+
+          ctrl.appendChild(decBtn);
+          ctrl.appendChild(qtyInput);
+          ctrl.appendChild(incBtn);
+          ctrl.appendChild(rmBtn);
+
+          li.appendChild(info);
+          li.appendChild(ctrl);
+          frag.appendChild(li);
+        })(state.targets[i]);
+      }
+
+      selectedTargetsList.appendChild(frag);
+    }
+
+    function updateSearchStartState() {
+      searchStartBtn.disabled = sockets.length === 0 || state.targets.length === 0;
+      searchStartBtn.textContent = state.searching ? '重新反查' : '开始反查';
+    }
+
+    function updateProgress(val) {
+      var ratio = Number(val);
+      if (!Number.isFinite(ratio)) ratio = 0;
+      ratio = clamp(ratio, 0, 1);
+      var pct = Math.round(ratio * 100);
+      progressTrack.setAttribute('aria-valuenow', String(pct));
+      progressFill.style.width = pct + '%';
+      progressPct.textContent = pct + '%';
+    }
+
+    function formatHits(hits, poolMap) {
+      var pills = [];
+      if (typeof hits === 'number' && Number.isFinite(hits)) {
+        pills.push('命中 ' + hits);
+      } else if (Array.isArray(hits)) {
+        if (hits.length === 0) {
+          pills.push('命中 0');
+        } else {
+          for (var i = 0; i < hits.length; i++) {
+            var h = hits[i];
+            if (h && typeof h === 'object') {
+              var lbl = h.name != null
+                ? String(h.name)
+                : (h.id != null && poolMap[String(h.id)] ? poolMap[String(h.id)].name : String(h.id != null ? h.id : '目标'));
+              var cnt = h.count != null ? h.count : (h.hits != null ? h.hits : '');
+              pills.push(cnt !== '' ? (lbl + ' ×' + cnt) : lbl);
+            } else if (typeof h === 'string') {
+              pills.push(poolMap[h] ? poolMap[h].name : h);
+            } else if (h != null) {
+              pills.push(String(h));
+            }
+          }
+        }
+      } else if (hits && typeof hits === 'object') {
+        var keys = Object.keys(hits);
+        for (var k = 0; k < keys.length; k++) {
+          var key = keys[k];
+          var label = poolMap[key] ? poolMap[key].name : key;
+          pills.push(label + ' ×' + hits[key]);
+        }
+      } else if (hits != null && String(hits).trim() !== '') {
+        pills.push(String(hits));
+      }
+      return pills;
+    }
+
+    function renderSearchResults(results, targetSnapshot) {
+      clearNode(searchResultBox);
+      if (results === null) {
+        return;
+      }
+
+      if (results.length === 0) {
+        searchSummary.textContent = '没有符合条件的种子';
+        searchStatusBar.hidden = false;
+        searchResultBox.appendChild(
+          el('div', 'tj-empty', null, '未找到满足条件的种子，可尝试降低数量要求或切换全部孔位。')
+        );
+        return;
+      }
+
+      searchSummary.textContent = '显示 ' + results.length + ' 条结果（点击任意项回填单查）';
+      searchStatusBar.hidden = false;
+
+      var poolMap = getPoolMap(state.type);
+      var highlightMap = Object.create(null);
+      for (var ti = 0; ti < targetSnapshot.length; ti++) {
+        highlightMap[targetSnapshot[ti].id] = true;
+      }
+
+      var ul = el('ul', 'tj-list', { 'aria-label': '反查结果列表' });
+      var frag = document.createDocumentFragment();
+
+      for (var i = 0; i < results.length; i++) {
+        (function (row) {
+          if (!row) return;
+          var socketId = row.socketId;
+          var seedVal = row.seed;
+          var socketCode = socketMap[String(socketId)] || ('#' + socketId);
+          var li = el('li', 'tj-result-item', {
+            'data-tj-result-socket': String(socketId),
+            'data-tj-result-seed': String(seedVal)
+          });
+
+          var mainBtn = el('button', 'tj-result-main', {
+            type: 'button',
+            'aria-label': '回填单查：孔位 ' + socketCode + '，种子 ' + seedVal
+          });
+
+          var top = el('div', 'tj-result-top');
+          top.appendChild(el('span', 'tj-result-socket', null, socketCode));
+          top.appendChild(el('span', 'tj-result-seed', null, '种子 ' + seedVal));
+          mainBtn.appendChild(top);
+
+          var hitPills = formatHits(row.hits, poolMap);
+          if (hitPills.length > 0) {
+            var hitsWrap = el('div', 'tj-result-hits');
+            for (var hp = 0; hp < hitPills.length; hp++) {
+              hitsWrap.appendChild(el('span', 'tj-hit-pill', null, hitPills[hp]));
+            }
+            mainBtn.appendChild(hitsWrap);
+          }
+
+          mainBtn.addEventListener('click', function () {
+            backfillToLookup(socketId, seedVal, highlightMap);
+          });
+
+          var side = el('div', 'tj-result-side');
+          var locBtn = el('button', 'tj-btn tj-btn-sm', {
+            type: 'button',
+            'aria-label': '定位孔位 ' + socketCode
+          }, '定位');
+          locBtn.addEventListener('click', function () {
+            safeFocus(socketId);
+          });
+          side.appendChild(locBtn);
+
+          li.appendChild(mainBtn);
+          li.appendChild(side);
+          frag.appendChild(li);
+        })(results[i]);
+      }
+
+      ul.appendChild(frag);
+      searchResultBox.appendChild(ul);
+    }
+
+    function backfillToLookup(socketId, seedVal, highlightMap) {
+      for (var i = 0; i < sockets.length; i++) {
+        if (String(sockets[i].id) === String(socketId)) {
+          state.lookupSocketId = sockets[i].id;
+          lookupSocketSelect.value = String(sockets[i].id);
+          break;
+        }
+      }
+      var seedNum = parsePositiveInt(seedVal);
+      seedInput.value = Number.isNaN(seedNum) ? String(seedVal) : String(seedNum);
+      setMode('lookup', false);
+      runLookup(state.lookupSocketId, seedNum, highlightMap);
+      root.scrollTop = 0;
+      safeFocus(state.lookupSocketId);
+    }
+
+    function startSearch() {
+      showError(searchError, '');
+      closePicker();
+
+      if (sockets.length === 0) {
+        showError(searchError, '暂无可用珠宝孔位，无法反查。');
+        return;
+      }
+      if (state.targets.length === 0) {
+        showError(searchError, '请至少添加 1 条目标大点。');
+        return;
+      }
+      if (typeof api.search !== 'function') {
+        showError(searchError, '当前环境未提供反查接口。');
+        return;
+      }
+
+      // Abort any previous in-flight search & bump token
+      if (state.abortController) {
+        try {
+          state.abortController.abort();
+        } catch (_) {}
+      }
+      var myToken = ++state.searchToken;
+      var controller = typeof AbortController === 'function' ? new AbortController() : null;
+      var signal = controller ? controller.signal : undefined;
+      state.abortController = controller;
+      state.searching = true;
+
+      var targetSnapshot = state.targets.map(function (t) {
+        return { id: t.id, min: clamp(Math.floor(t.min || 1), 1, 99) };
+      });
+      var searchType = state.type;
+      var searchSocket = state.searchSocketId;
+
+      searchCancelBtn.hidden = false;
+      progressWrap.hidden = false;
+      updateProgress(0);
+      searchSummary.textContent = '正在反查，请稍候…';
+      searchStatusBar.hidden = false;
+      updateSearchStartState();
+
+      function onProgress(ratio) {
+        if (myToken !== state.searchToken) return;
+        if (signal && signal.aborted) return;
+        updateProgress(ratio);
+      }
+
+      var searchPromise;
+      try {
+        searchPromise = Promise.resolve(
+          api.search(searchType, searchSocket, targetSnapshot, onProgress, signal)
+        );
+      } catch (syncErr) {
+        searchPromise = Promise.reject(syncErr);
+      }
+
+      searchPromise.then(
+        function (results) {
+          if (myToken !== state.searchToken) return;
+          if (signal && signal.aborted) return;
+          state.searching = false;
+          state.abortController = null;
+          updateProgress(1);
+          searchCancelBtn.hidden = true;
+          updateSearchStartState();
+          state.searchResults = Array.isArray(results) ? results : [];
+          renderSearchResults(state.searchResults, targetSnapshot);
+        },
+        function (err) {
+          if (myToken !== state.searchToken) return;
+          state.searching = false;
+          state.abortController = null;
+          searchCancelBtn.hidden = true;
+          progressWrap.hidden = true;
+          updateSearchStartState();
+          if ((signal && signal.aborted) || (err && err.name === 'AbortError')) {
+            searchSummary.textContent = '已取消反查。';
+            searchStatusBar.hidden = false;
+            return;
+          }
+          searchStatusBar.hidden = true;
+          showError(searchError, '反查失败：' + (err && err.message ? err.message : '未知错误'));
+        }
+      );
+    }
+
+    // ========================
+    // Event Bindings
+    // ========================
+    tabLookup.addEventListener('click', function () {
+      setMode('lookup', false);
+    });
+    tabSearch.addEventListener('click', function () {
+      setMode('search', false);
+    });
+
+    tabList.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft' || ev.key === 'Home' || ev.key === 'End') {
+        ev.preventDefault();
+        if (ev.key === 'Home') {
+          setMode('lookup', true);
+        } else if (ev.key === 'End') {
+          setMode('search', true);
+        } else {
+          setMode(state.mode === 'lookup' ? 'search' : 'lookup', true);
+        }
+      }
+    });
+
+    jewelGroup.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        var next = state.type === 6 ? 7 : 6;
+        setJewelType(next);
+        jewelBtns[next].focus();
+      }
+    });
+
+    function invalidateLookup() {
+      state.lookupItems = null;
+      api.preview?.();
+      clearNode(lookupResultBox);
+      lookupStatusBar.hidden = true;
+      showError(lookupError, '');
+    }
+    seedInput.addEventListener('input', invalidateLookup);
+    lookupSocketSelect.addEventListener('change', function () {
+      invalidateLookup();
+      var val = lookupSocketSelect.value;
+      for (var i = 0; i < sockets.length; i++) {
+        if (String(sockets[i].id) === val) {
+          state.lookupSocketId = sockets[i].id;
+          break;
+        }
+      }
+    });
+
+    focusSocketBtn.addEventListener('click', function () {
+      if (state.lookupSocketId != null) {
+        safeFocus(state.lookupSocketId);
+      }
+    });
+
+    lookupForm.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var seedNum = parsePositiveInt(seedInput.value);
+      if (runLookup(state.lookupSocketId, seedNum, Object.create(null))) api.center?.(state.lookupSocketId);
+    });
+
+    onlyAllocCheckbox.addEventListener('change', function () {
+      state.lookupOnlyAllocated = onlyAllocCheckbox.checked;
+      renderLookupResults();
+    });
+
+    searchSocketSelect.addEventListener('change', function () {
+      cancelActiveSearch();
+      clearNode(searchResultBox);
+      searchStatusBar.hidden = true;
+      var val = searchSocketSelect.value;
+      if (val === '0') {
+        state.searchSocketId = 0;
+        return;
+      }
+      for (var i = 0; i < sockets.length; i++) {
+        if (String(sockets[i].id) === val) {
+          state.searchSocketId = sockets[i].id;
+          return;
+        }
+      }
+      state.searchSocketId = 0;
+    });
+
+    pickerInput.addEventListener('focus', function () {
+      openPicker();
+    });
+
+    pickerInput.addEventListener('click', function () {
+      if (!state.pickerOpen) openPicker();
+    });
+
+    pickerInput.addEventListener('input', function () {
+      state.pickerQuery = pickerInput.value;
+      state.pickerActiveIdx = -1;
+      openPicker();
+    });
+
+    pickerInput.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') {
+        closePicker();
+        return;
+      }
+      if (!state.pickerOpen && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
+        ev.preventDefault();
+        openPicker();
+        return;
+      }
+      if (!state.pickerOpen) return;
+
+      var opts = pickerList.querySelectorAll('.tj-picker-opt:not(:disabled)');
+      if (opts.length === 0) return;
+
+      if (ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        state.pickerActiveIdx = (state.pickerActiveIdx + 1) % opts.length;
+        syncPickerActive(opts);
+      } else if (ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        state.pickerActiveIdx = state.pickerActiveIdx <= 0 ? opts.length - 1 : state.pickerActiveIdx - 1;
+        syncPickerActive(opts);
+      } else if (ev.key === 'Enter') {
+        ev.preventDefault();
+        var targetOpt = state.pickerActiveIdx >= 0 ? opts[state.pickerActiveIdx] : opts[0];
+        if (targetOpt) {
+          var poolId = targetOpt.getAttribute('data-tj-pool-id');
+          if (poolId) addTarget(poolId);
+        }
+      }
+    });
+
+    function syncPickerActive(opts) {
+      for (var i = 0; i < opts.length; i++) {
+        if (i === state.pickerActiveIdx) {
+          opts[i].classList.add('tj-picker-active');
+          if (typeof opts[i].scrollIntoView === 'function') {
+            opts[i].scrollIntoView({ block: 'nearest' });
+          }
+        } else {
+          opts[i].classList.remove('tj-picker-active');
+        }
+      }
+    }
+
+    searchStartBtn.addEventListener('click', function () {
+      startSearch();
+    });
+
+    searchCancelBtn.addEventListener('click', function () {
+      cancelActiveSearch('已取消反查。');
+    });
+
+    function handleOutsideClick(ev) {
+      if (!state.pickerOpen) return;
+      if (!pickerWrap.contains(ev.target)) {
+        closePicker();
+      }
+    }
+
+    document.addEventListener('mousedown', handleOutsideClick);
+
+    function unmount() {
+      cancelActiveSearch();
+      document.removeEventListener('mousedown', handleOutsideClick);
+      clearNode(root);
+    }
+
+    if (ROOT_CLEANUPS) {
+      ROOT_CLEANUPS.set(root, unmount);
+    }
+
+    // Initial render
+    updateJewelUI();
+    renderTargets();
+    updateSearchStartState();
+
+    return {
+      unmount: unmount,
+      cancel: cancelActiveSearch,
+      refresh: function () {
+        if (state.lookupItems) runLookup(state.lookupSocketId, Number(state.lookupSeed), state.lookupHighlightIds);
+      }
+    };
+  }
+
+  global.mountTimeless = mountTimeless;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
 /* module: js/pob2-core.js */
 /* PoE2 game text © Grinding Gear Games. PoB2 tree 1_0. See TIMELESS.md.
 Path of Building Community:
@@ -9406,7 +12652,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       jumpAsc: "前往升华树",
       backMain: "返回主天赋树",
       oracleToggle: "天啟先知隱藏路線",
-      legionBtnFmt: (n) => `军团基石孔 (${n})`,
+      legionBtnFmt: (n) => `军团珠宝 · 种子`,
       atdBtnFmt: (n) => `力抗黑暗圈 (${n})`,
       timelostBtnFmt: (n) => `時迭大點排行 (${n})`,
       cmBtn: "受控蛻變 (8環)",
@@ -9543,7 +12789,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       jumpAsc: "前往升華樹",
       backMain: "返回主天賦樹",
       oracleToggle: "天啟先知隱藏路線",
-      legionBtnFmt: (n) => `軍團基石孔 (${n})`,
+      legionBtnFmt: (n) => `軍團珠寶 · 種子`,
       atdBtnFmt: (n) => `力抗黑暗圈 (${n})`,
       timelostBtnFmt: (n) => `時迭大點排行 (${n})`,
       cmBtn: "受控蛻變 (8環)",
@@ -9680,7 +12926,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
       jumpAsc: "Ascendancy",
       backMain: "Main Tree",
       oracleToggle: "Oracle Unseen Path",
-      legionBtnFmt: (n) => `Legion Keystones (${n})`,
+      legionBtnFmt: (n) => `Timeless Jewels`,
       atdBtnFmt: (n) => `Against Darkness (${n})`,
       timelostBtnFmt: (n) => `Time-Lost Rank (${n})`,
       cmBtn: "Metamorphosis (8)",
@@ -9851,7 +13097,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         },
         JSON.parse(localStorage.getItem("poe2_ps_prefs_v2") || localStorage.getItem("poe2_ps_prefs") || "{}")
       );
-      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "23.2.8" };
+      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "24.0.0" };
     },
 
     async solve(req, graphHelper) {
@@ -14448,7 +17694,22 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     // 4b. Dedicated Top-Button Showcase: All 17 Legion-Keystone Jewel Sockets & Wrapped Keystone Beams!
     const legionSocketSet = new Set();
     const legionKeystoneSet = new Set();
-    if (legionMode && state.tree.jewelConfig && state.tree.jewelConfig.legionSockets) {
+    if (legionMode && showSeedTab && seedPreview) {
+      const center = mainNodesDict[seedPreview.socket];
+      if (center) {
+        legionSocketSet.add(seedPreview.socket);
+        targetCtx.save();
+        targetCtx.beginPath();
+        targetCtx.arc(center.x, center.y, state.tree.jewelConfig.legionWorldRadius, 0, Math.PI*2);
+        targetCtx.fillStyle = "rgba(208,155,86,0.1)";
+        targetCtx.fill();
+        targetCtx.strokeStyle = GOLD;
+        targetCtx.lineWidth = Math.max(12, 1.5/cam.zoom);
+        targetCtx.stroke();
+        targetCtx.restore();
+      }
+    }
+    if (legionMode && !showSeedTab && state.tree.jewelConfig && state.tree.jewelConfig.legionSockets) {
       const worldR = state.tree.jewelConfig.legionWorldRadius || 1260;
       for (const ls of state.tree.jewelConfig.legionSockets) {
         legionSocketSet.add(ls.socketId);
@@ -14905,6 +18166,16 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
                 : "智";
             targetCtx.fillText(lbl, base.x, base.y + r * 1.44);
           }
+        }
+
+        if (legionMode && showSeedTab && seedPreview?.rows.has(nid) && !isAscDict) {
+          targetCtx.save();
+          targetCtx.beginPath();
+          targetCtx.arc(base.x, base.y, r*1.26, 0, Math.PI*2);
+          targetCtx.strokeStyle = GOLD;
+          targetCtx.lineWidth = Math.max(10, 1.7/cam.zoom);
+          targetCtx.stroke();
+          targetCtx.restore();
         }
 
         // Remote allocation dashed gold halo (From Nothing / Controlled Metamorphosis)
@@ -15699,6 +18970,11 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         );
       }
 
+      const preview = state.flags.legionShowcase && showSeedTab && !isAsc && seedPreview?.rows.get(nid);
+      if (preview) {
+        metaLines.unshift('<div style="color:#ffda82">种子 ' + seedPreview.seed + ' · ' +
+          escapeHtml(preview.name) + '<br>' + escapeHtml(preview.text) + '</div>');
+      }
       if (nv.kind === "jewel" && nv.legionKeystones && nv.legionKeystones.length > 0) {
         const ksText = nv.legionKeystones
           .map((w) => `${resolveNodeView(w.id)?.shortName || w.id} (${w.distBase}/1050)`)
@@ -16468,9 +19744,62 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     }
   }
 
+  let timelessPanel;
+  let showSeedTab = true;
+  let seedPreview = null;
+  function setupTimeless() {
+    const byId = id => document.getElementById(id);
+    const panel = byId("timelessPanel");
+    const tab = seeds => {
+      byId("showSeeds").setAttribute("aria-pressed", String(seeds));
+      byId("showKeystones").setAttribute("aria-pressed", String(!seeds));
+      showSeedTab = seeds;
+      byId("lblLegionBadge").textContent = seeds ? "◈ 军团珠宝" : "◈ 军团基石孔";
+      byId("lblLegionSub").textContent = seeds ? "60 个孔位 · 38,800 个种子" : "17 个孔位覆盖 18 处基石";
+      panel.hidden = !seeds;
+      requestDraw();
+      byId("legionDrawerBody").classList.toggle("show-seeds", seeds);
+      if (!seeds) timelessPanel?.cancel();
+    };
+    byId("showSeeds").addEventListener("click", () => tab(true));
+    byId("showKeystones").addEventListener("click", () => tab(false));
+    tab(true);
+    try {
+      const api = Timeless.create(state.tree, TimelessData, {
+        allocated: id => state.currentPlan.allocated.has(String(id)),
+        name: id => {
+          const n = state.tree.nodes[id];
+          return n.name.tw + (n.refOnly ? "（仅涂油）" : "");
+        },
+        focus: (sid, nid) => {
+          const id = String(nid ?? sid), node = state.tree.nodes[id];
+          if (!node) return;
+          state.focusedLegionSocketId = String(sid);
+          state.pulse = {nodeId:id, startMs:performance.now()};
+          const zoom = Math.max(state.camera.zoom, 0.105);
+          const offset = Math.min(180, window.innerWidth * 0.16);
+          animateCameraTo(node.x-offset/zoom, node.y, zoom, 320);
+          requestDraw();
+        }
+      });
+      api.center = sid => api.focus(sid);
+      api.preview = (socket, seed, rows) => {
+        seedPreview = rows ? {socket:String(socket), seed, rows:new Map(rows.map(r => [String(r.nodeId), r]))} : null;
+        requestDraw();
+      };
+      timelessPanel = mountTimeless(panel, api);
+    } catch (error) {
+      panel.textContent = "军团珠宝查询不可用。" + error.message;
+    }
+  }
+
   function toggleLegionShowcase(forceVal) {
     const next = typeof forceVal === "boolean" ? forceVal : !state.flags.legionShowcase;
     state.flags.legionShowcase = next;
+    if (next) {
+      if (!timelessPanel) setupTimeless();
+      timelessPanel?.refresh();
+    } else timelessPanel?.cancel();
     document.getElementById("btnLegionKeystones").classList.toggle("active", next);
     document.getElementById("legionDrawer").classList.toggle("hidden", !next);
     if (next) {
@@ -18576,7 +21905,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
     renderPreferredPopover();
     updateSearchControlsUI();
     renderInspector();
-    if (state.flags.legionShowcase) renderLegionDrawer();
+    if (state.flags.legionShowcase) { renderLegionDrawer(); timelessPanel?.refresh(); }
     if (state.flags.atdShowcase) renderAtdDrawer();
     if (state.flags.timelostShowcase) renderTimelostDrawer();
     if (state.flags.cmShowcase) renderCmDrawer();
