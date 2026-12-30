@@ -5,7 +5,7 @@ an item grant must not create a path, affect jewel radii or cost points.
 """
 
 
-def _arcane_archery(source: str) -> str:
+def _weapon_keystones(source: str) -> str:
     """Project item grants into the temporary weapon eligibility pass only."""
     def section(first, after):
         if source.count(first) != 1 or source.count(after) != 1:
@@ -26,17 +26,26 @@ def _arcane_archery(source: str) -> str:
     preview = '''if not accelerate.requirementsItems then
         ''' + grants + '''
     end
-    local function itemGrantsArchery()
-        -- Most builds have no wand. Avoid another scan of their equipment.
-        local hasWand = false
+    local function selectedWeapon(name)
+        if override.repSlotName == name then return override.repItem end
+        local slot = build.itemsTab.slots[name]
+        return slot and build.itemsTab.items[slot.selItemId]
+    end
+    local function giantWeapon(item)
+        return item and (item.type == "Two Hand Sword" or item.type == "Two Hand Axe" or item.type == "Two Hand Mace")
+    end
+    local function previewWeaponKeystones()
+        -- Only scan equipment for permissions relevant to the active set.
+        local wanted = {}
         for _, name in ipairs(defaultAttackSlots[env.weaponSet]) do
-            local slot = build.itemsTab.slots[name]
-            local weapon = slot and build.itemsTab.items[slot.selItemId]
-            if override.repSlotName == name then weapon = override.repItem end
-            if weapon and weapon.type == "Wand" then hasWand = true break end
+            local weapon = selectedWeapon(name)
+            if weapon and weapon.type == "Wand" then wanted["Arcane Archery"] = "ArcaneArchery" end
+            if giantWeapon(weapon) then wanted["Giant's Blood"] = "GiantsBlood" end
         end
-        if not hasWand then return false end
-
+        for name, flag in pairs(wanted) do
+            if nodesModsList:Flag(nil, flag) or modDB:Flag(nil, flag) then wanted[name] = nil end
+        end
+        if not next(wanted) then return end
         -- Resolve candidates without changing jewel state, skill lists,
         -- warnings or weapon slots. A rejected jewel cannot grant a keystone.
         local items, limits, candidates = {}, {}, {}
@@ -58,7 +67,7 @@ def _arcane_archery(source: str) -> str:
             items[slotName] = item
             if item.type ~= "Flask" and item.type ~= "Charm" then
                 for _, mod in ipairs(item:GetActiveModListForSlotNum(slot.slotNum, canUseBonded)) do
-                    if mod.name == "Keystone" and mod.value == "Arcane Archery" then
+                    if mod.name == "Keystone" and wanted[mod.value] then
                         candidates[slotName] = slot
                         break
                     end
@@ -66,7 +75,7 @@ def _arcane_archery(source: str) -> str:
             end
             ::continue::
         end
-        if not next(candidates) then return false end
+        if not next(candidates) then return end
         ''' + disablers + '''
         for name, slot in pairs(candidates) do
             local item = items[name]
@@ -74,18 +83,31 @@ def _arcane_archery(source: str) -> str:
             if item and (not slot.parentSlot or (parent and (parent.jewelSocketCount or 0) >= slot.slotNum)) then
                 local mods = new("ModList"):ModList()
                 mods:AddList(item:GetActiveModListForSlotNum(slot.slotNum, canUseBonded))
-                if isValueInArray(mods:List(nil, "Keystone"), "Arcane Archery") then return true end
+                for _, key in ipairs(mods:List(nil, "Keystone")) do
+                    local keystone = wanted[key] and env.spec.tree.keystoneMap[key]
+                    if keystone then
+                        nodesModsList:AddList(keystone.modList)
+                        wanted[key] = nil
+                    end
+                end
             end
         end
     end
     -- nodesModsList is private to CalcSetup. CalcPerform still merges the
     -- real Keystone LIST exactly once, including when both sources exist.
-    if not nodesModsList:Flag(nil, "ArcaneArchery") and not modDB:Flag(nil, "ArcaneArchery")
-        and itemGrantsArchery() then
-        local keystone = env.spec.tree.keystoneMap["Arcane Archery"]
-        if keystone then nodesModsList:AddList(keystone.modList) end
-    end
+    previewWeaponKeystones()
     '''
+    # Saved sets can contain a leftover off-hand. Filter it before its
+    # granted skills and modifiers enter the calculation, without editing XML.
+    before = "-- Ignore a bow's incompatible wand"
+    guard = """if item and slotName == defaultAttackSlots[env.weaponSet][2] then
+                local main = selectedWeapon(defaultAttackSlots[env.weaponSet][1])
+                if (giantWeapon(main) or giantWeapon(item)) and not weaponFlagState.giantsBlood then
+                    goto continue
+                end
+            end
+            """
+    source = source.replace(before, guard + before)
     return source.replace(grants, "").replace(anchor, preview + anchor)
 
 
@@ -142,7 +164,7 @@ def patch_setup(source: str) -> str:
             else
                 modDB:ScaleAddMod(modCopy, amuletEffectMod)
             end''')
-    return _arcane_archery(source)
+    return _weapon_keystones(source)
 
 
 def native_loader(engine, overlay=None):
