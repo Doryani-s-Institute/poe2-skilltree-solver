@@ -112,14 +112,15 @@ function prepare(x) {
  const entries=Object.entries(a.gear);
  const parsed=entries.flatMap(([slot,item])=>terms(slot,item));
  const gearProblem=entries.length!==6||entries.some(([,it])=>Object.keys(missing(it.requirements,{...stats,...it.without_item})).length);
- const reason=gearProblem?"装备需求未满足":gemProblem?"玩家属性需求未满足":parsed.some(t=>!t.recognized)?"还有未识别词缀":"";
+ const reason=gearProblem?"装备需求未满足":gemProblem?"玩家属性需求未满足":"";
+ const unknown=parsed.filter(t=>!t.recognized);
  const skills=list(a.skills).map(k=>{
    const gem=list(a.gems)[k.source_index-1];
    return {id:k.id,level:k.level,reason:k.reason,attack_hands:list(k.attack_hands),
     shortfall:missing(gem?.requirements,{...stats,Level:a.owner_level}),
     state:gem?.enabled&&gem.id===k.id&&!k.reason?"gear_unverified":"disabled",hit:k.hit};
  });
- return {reason,skills,terms:parsed,gear:a.gear,gear_status:"ready",panel:reason?null:{
+ return {reason,skills,terms:parsed,unknown,gear:a.gear,gear_status:unknown.length?"partial":"ready",panel:reason?null:{
    squire:a.links.squire_after,player:a.links.player_after,speed:movement(a.links.movement),legacy:a.links.legacy
  }};
 }

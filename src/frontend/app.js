@@ -493,7 +493,7 @@
         },
         JSON.parse(localStorage.getItem("poe2_ps_prefs_v2") || localStorage.getItem("poe2_ps_prefs") || "{}")
       );
-      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "29.0.0" };
+      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "30.0.0" };
     },
 
     async solve(req, graphHelper) {
@@ -670,7 +670,10 @@
     },
 
     async importPoB(raw) {
-      if (hasMyGo) return await window.mygo.call("AppService.ImportPoB", raw);
+      // The native plan decoder only returns tree fields. Full offline imports
+      // also need the skill-group flag and attribute/ascendancy overrides.
+      if (hasMyGo && (!window.Poe2PoBCodec || /pobb[.]in\//i.test(raw.trim().slice(0,32))))
+        return await window.mygo.call("AppService.ImportPoB", raw);
       if (window.Poe2PoBCodec) return await window.Poe2PoBCodec.decodePoBInBrowser(raw);
       throw new Error("PoB2 解码模块未加载");
     },

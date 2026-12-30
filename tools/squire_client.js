@@ -1,7 +1,10 @@
   squire:async(raw,gear,progress,signal,variant="as-is",live=null)=>{
    let xml=await character(raw,signal);
    const q={sq:1};
-   if(gear){
+   const auto=host.SquireGear ? await host.SquireGear.resolve(xml,gear,live?.equipment) : {};
+   if(auto.slots)Object.assign(q,{slots:auto.slots,xml_set:auto.set,level:auto.level});
+   if(auto.gear)gear=auto.gear;
+   if(gear&&!auto.slots){
     if(gear.schema!=="pob-bridge.squire.v1"||gear.partial||gear.historical||!Array.isArray(gear.squire)||gear.squire.length!==6)
       throw Error("请使用配套的完整六件侍从装备快照。");
     const digest=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s.replace(/^\uFEFF/,"").replace(/\r\n/g,"\n")))),n=>n.toString(16).padStart(2,"0")).join("");
@@ -21,7 +24,11 @@
    // Authenticate the unmodified role before applying the in-memory tree delta.
    signal?.throwIfAborted();
    if(live)xml=host.SquireTree.apply(xml,live.initial,live.current);
-   const execute=text=>live?live.session.submit(text,q,progress,signal):run(text,q,progress,signal);
+   const execute=async text=>{
+    const value=await (live?live.session.submit(text,q,progress,signal):run(text,q,progress,signal));
+    if(auto.note)value.equipmentNote=auto.note;
+    return value;
+   };
    if(!variant||variant==="as-is")return execute(xml);
    const doc=new DOMParser().parseFromString(xml,"application/xml"),items=doc.querySelector("Items"),skills=doc.querySelector("Skills");
    const active=(parent,tag,attr)=>[...parent.children].find(e=>e.tagName===tag&&e.getAttribute("id")===(parent.getAttribute(attr)||"1"))||parent;
