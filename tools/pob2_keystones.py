@@ -40,6 +40,7 @@ def _weapon_keystones(source: str) -> str:
         for _, name in ipairs(defaultAttackSlots[env.weaponSet]) do
             local weapon = selectedWeapon(name)
             if weapon and weapon.type == "Wand" then wanted["Arcane Archery"] = "ArcaneArchery" end
+            if weapon and weapon.type == "Talisman" then wanted["Lord of the Wilds"] = "LordOfTheWilds" end
             if giantWeapon(weapon) then wanted["Giant's Blood"] = "GiantsBlood" end
         end
         for name, flag in pairs(wanted) do
@@ -102,6 +103,11 @@ def _weapon_keystones(source: str) -> str:
     before = "-- Ignore a bow's incompatible wand"
     guard = """if item and slotName == defaultAttackSlots[env.weaponSet][2] then
                 local main = selectedWeapon(defaultAttackSlots[env.weaponSet][1])
+                -- Mirror PoB's replacement rule for stale sets and passive edits.
+                if main and main.type == "Talisman" and (not weaponFlagState.lordOfTheWilds
+                    or item.type ~= "Sceptre" or item.rarity == "UNIQUE" or item.rarity == "RELIC") then
+                    goto continue
+                end
                 if (giantWeapon(main) or giantWeapon(item)) and not weaponFlagState.giantsBlood then
                     goto continue
                 end
