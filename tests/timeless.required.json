@@ -1,0 +1,4 @@
+{
+  "go": [],
+  "edge": ["timeless.cjs", "timeless_ui.cjs"]
+}

@@ -48,7 +48,7 @@
       jumpAsc: "前往升华树",
       backMain: "返回主天赋树",
       oracleToggle: "天啟先知隱藏路線",
-      legionBtnFmt: (n) => `军团基石孔 (${n})`,
+      legionBtnFmt: (n) => `军团珠宝 · 种子`,
       atdBtnFmt: (n) => `力抗黑暗圈 (${n})`,
       timelostBtnFmt: (n) => `時迭大點排行 (${n})`,
       cmBtn: "受控蛻變 (8環)",
@@ -185,7 +185,7 @@
       jumpAsc: "前往升華樹",
       backMain: "返回主天賦樹",
       oracleToggle: "天啟先知隱藏路線",
-      legionBtnFmt: (n) => `軍團基石孔 (${n})`,
+      legionBtnFmt: (n) => `軍團珠寶 · 種子`,
       atdBtnFmt: (n) => `力抗黑暗圈 (${n})`,
       timelostBtnFmt: (n) => `時迭大點排行 (${n})`,
       cmBtn: "受控蛻變 (8環)",
@@ -322,7 +322,7 @@
       jumpAsc: "Ascendancy",
       backMain: "Main Tree",
       oracleToggle: "Oracle Unseen Path",
-      legionBtnFmt: (n) => `Legion Keystones (${n})`,
+      legionBtnFmt: (n) => `Timeless Jewels`,
       atdBtnFmt: (n) => `Against Darkness (${n})`,
       timelostBtnFmt: (n) => `Time-Lost Rank (${n})`,
       cmBtn: "Metamorphosis (8)",
@@ -493,7 +493,7 @@
         },
         JSON.parse(localStorage.getItem("poe2_ps_prefs_v2") || localStorage.getItem("poe2_ps_prefs") || "{}")
       );
-      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "23.2.8" };
+      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "24.0.0" };
     },
 
     async solve(req, graphHelper) {
@@ -5090,7 +5090,22 @@
     // 4b. Dedicated Top-Button Showcase: All 17 Legion-Keystone Jewel Sockets & Wrapped Keystone Beams!
     const legionSocketSet = new Set();
     const legionKeystoneSet = new Set();
-    if (legionMode && state.tree.jewelConfig && state.tree.jewelConfig.legionSockets) {
+    if (legionMode && showSeedTab && seedPreview) {
+      const center = mainNodesDict[seedPreview.socket];
+      if (center) {
+        legionSocketSet.add(seedPreview.socket);
+        targetCtx.save();
+        targetCtx.beginPath();
+        targetCtx.arc(center.x, center.y, state.tree.jewelConfig.legionWorldRadius, 0, Math.PI*2);
+        targetCtx.fillStyle = "rgba(208,155,86,0.1)";
+        targetCtx.fill();
+        targetCtx.strokeStyle = GOLD;
+        targetCtx.lineWidth = Math.max(12, 1.5/cam.zoom);
+        targetCtx.stroke();
+        targetCtx.restore();
+      }
+    }
+    if (legionMode && !showSeedTab && state.tree.jewelConfig && state.tree.jewelConfig.legionSockets) {
       const worldR = state.tree.jewelConfig.legionWorldRadius || 1260;
       for (const ls of state.tree.jewelConfig.legionSockets) {
         legionSocketSet.add(ls.socketId);
@@ -5547,6 +5562,16 @@
                 : "智";
             targetCtx.fillText(lbl, base.x, base.y + r * 1.44);
           }
+        }
+
+        if (legionMode && showSeedTab && seedPreview?.rows.has(nid) && !isAscDict) {
+          targetCtx.save();
+          targetCtx.beginPath();
+          targetCtx.arc(base.x, base.y, r*1.26, 0, Math.PI*2);
+          targetCtx.strokeStyle = GOLD;
+          targetCtx.lineWidth = Math.max(10, 1.7/cam.zoom);
+          targetCtx.stroke();
+          targetCtx.restore();
         }
 
         // Remote allocation dashed gold halo (From Nothing / Controlled Metamorphosis)
@@ -6341,6 +6366,11 @@
         );
       }
 
+      const preview = state.flags.legionShowcase && showSeedTab && !isAsc && seedPreview?.rows.get(nid);
+      if (preview) {
+        metaLines.unshift('<div style="color:#ffda82">种子 ' + seedPreview.seed + ' · ' +
+          escapeHtml(preview.name) + '<br>' + escapeHtml(preview.text) + '</div>');
+      }
       if (nv.kind === "jewel" && nv.legionKeystones && nv.legionKeystones.length > 0) {
         const ksText = nv.legionKeystones
           .map((w) => `${resolveNodeView(w.id)?.shortName || w.id} (${w.distBase}/1050)`)
@@ -7110,9 +7140,62 @@
     }
   }
 
+  let timelessPanel;
+  let showSeedTab = true;
+  let seedPreview = null;
+  function setupTimeless() {
+    const byId = id => document.getElementById(id);
+    const panel = byId("timelessPanel");
+    const tab = seeds => {
+      byId("showSeeds").setAttribute("aria-pressed", String(seeds));
+      byId("showKeystones").setAttribute("aria-pressed", String(!seeds));
+      showSeedTab = seeds;
+      byId("lblLegionBadge").textContent = seeds ? "◈ 军团珠宝" : "◈ 军团基石孔";
+      byId("lblLegionSub").textContent = seeds ? "60 个孔位 · 38,800 个种子" : "17 个孔位覆盖 18 处基石";
+      panel.hidden = !seeds;
+      requestDraw();
+      byId("legionDrawerBody").classList.toggle("show-seeds", seeds);
+      if (!seeds) timelessPanel?.cancel();
+    };
+    byId("showSeeds").addEventListener("click", () => tab(true));
+    byId("showKeystones").addEventListener("click", () => tab(false));
+    tab(true);
+    try {
+      const api = Timeless.create(state.tree, TimelessData, {
+        allocated: id => state.currentPlan.allocated.has(String(id)),
+        name: id => {
+          const n = state.tree.nodes[id];
+          return n.name.tw + (n.refOnly ? "（仅涂油）" : "");
+        },
+        focus: (sid, nid) => {
+          const id = String(nid ?? sid), node = state.tree.nodes[id];
+          if (!node) return;
+          state.focusedLegionSocketId = String(sid);
+          state.pulse = {nodeId:id, startMs:performance.now()};
+          const zoom = Math.max(state.camera.zoom, 0.105);
+          const offset = Math.min(180, window.innerWidth * 0.16);
+          animateCameraTo(node.x-offset/zoom, node.y, zoom, 320);
+          requestDraw();
+        }
+      });
+      api.center = sid => api.focus(sid);
+      api.preview = (socket, seed, rows) => {
+        seedPreview = rows ? {socket:String(socket), seed, rows:new Map(rows.map(r => [String(r.nodeId), r]))} : null;
+        requestDraw();
+      };
+      timelessPanel = mountTimeless(panel, api);
+    } catch (error) {
+      panel.textContent = "军团珠宝查询不可用。" + error.message;
+    }
+  }
+
   function toggleLegionShowcase(forceVal) {
     const next = typeof forceVal === "boolean" ? forceVal : !state.flags.legionShowcase;
     state.flags.legionShowcase = next;
+    if (next) {
+      if (!timelessPanel) setupTimeless();
+      timelessPanel?.refresh();
+    } else timelessPanel?.cancel();
     document.getElementById("btnLegionKeystones").classList.toggle("active", next);
     document.getElementById("legionDrawer").classList.toggle("hidden", !next);
     if (next) {
@@ -9218,7 +9301,7 @@
     renderPreferredPopover();
     updateSearchControlsUI();
     renderInspector();
-    if (state.flags.legionShowcase) renderLegionDrawer();
+    if (state.flags.legionShowcase) { renderLegionDrawer(); timelessPanel?.refresh(); }
     if (state.flags.atdShowcase) renderAtdDrawer();
     if (state.flags.timelostShowcase) renderTimelostDrawer();
     if (state.flags.cmShowcase) renderCmDrawer();
