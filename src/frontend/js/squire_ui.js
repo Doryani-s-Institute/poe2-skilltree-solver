@@ -4,6 +4,46 @@ const el=id=>document.getElementById(id), box=el("sqDialog"), raw=el("sqRaw"), f
  variant=el("sqVariant"), run=el("sqRun"), status=el("sqStatus"),
  pages={panel:el("sqPanel"),damage:el("sqDamagePanel"),spirit:el("sqSpirit"),hits:el("sqHits")};
 let control, recent="", loadId=0;
+let pending, watched, polling=false;
+const sources=el("sqSources"),connect=el("sqConnect"),reconnect=el("sqReconnect");
+function sourceControls(){
+ const manual=file.files[0], state=SquireGear.status();
+ const browser=!window.mygo?.call && !!window.showOpenFilePicker;
+ connect.hidden=!browser;
+ connect.textContent=state==="none"?"关联 PoB2 缓存":"重新选择缓存";
+ reconnect.hidden=!browser||state!=="prompt";
+ el("sqRemember").hidden=!browser;
+ el("sqRemove").hidden=!manual&&state==="none";
+ el("sqRemove").textContent=manual?"移除快照":"取消关联";
+ el("sqGearName").textContent=manual?.name||(state==="prompt"?"待授权":state==="ready"?"PoB2 缓存":"自动匹配");
+}
+function schedule(){
+ clearTimeout(pending);
+ if(!raw.value.trim())return;
+ message("正在准备匹配侍从装备…");
+ pending=setTimeout(()=>{if(box.open)calculate()},350);
+}
+function refresh(){
+ if(binding)restart();
+ else {reset();schedule()}
+}
+async function stamp(){
+ try{return window.mygo?.call ? await window.mygo.call("AppService.SquireCacheStamp") : await SquireGear.stamp()}
+ catch{return null}
+}
+async function checkUpdate(){
+ const current=watched;
+ if(!current||polling||!box.open||document.hidden||control||run.disabled||link.disabled)return;
+ polling=true;
+ try{
+  const next=await stamp();
+  if(next==null||current!==watched||!box.open||run.disabled||link.disabled)return;
+  if(next!==current.stamp)refresh();
+ }finally{polling=false}
+}
+let pollTimer;
+box.addEventListener("close",()=>clearInterval(pollTimer));
+window.addEventListener("focus",checkUpdate);
 const arr=x=>Array.isArray(x)?x:[], fmt=n=>Number.isFinite(n)?(n===0?0:n).toLocaleString("zh-CN",{maximumFractionDigits:3}):"—";
 const percent=n=>Number.isFinite(n)?(n>0?"+":"")+fmt(n)+"%":"—";
 const names={VipersBitePlayer:"毒蛇噬咬",ViperStrikePlayer:"毒蛇打击",
@@ -106,6 +146,7 @@ function showDamage(x,m){
  const equal=node("button","各用一次","ctrl-btn");equal.onclick=()=>preset(-1);controls.append(equal);
  const details=node("details");
  details.append(node("summary","攻速、命中率、暴击与双手平均伤害"),table(["技能","命中率","暴击率","主手","副手","攻速 / 施速","命中频率"],more));
+ if(x.equipmentWarning)p.append(note(x.equipmentWarning,"sq-warn"));
  p.append(summary,list,controls,hint,details,
   note("按双方在增益范围内估算。次数 / 秒已计入冷却，平均伤害已计入命中率，单技能 DPS 包含内核计算的命中与持续伤害。循环允许穿插冷却，持续伤害按动作时间加权。未模拟侍从 AI、跨技能异常叠层和额外穿刺拔出。"),
   note(x.equipmentNote||"使用手动载入的侍从装备。"));
@@ -114,9 +155,10 @@ function showDamage(x,m){
 }
 function intro(){
  const div=node("div",null,"sq-intro");
- div.append(node("h3","导入角色后自动匹配侍从装备"),
-  note("载入完整角色即可查看 PoB 扣费、武器组和保留差额。"),
-  note("优先使用角色绑定的侍从装备组，其次读取本机 PoB2 缓存。也可手动选择配套 JSON。","sq-note"),
+ div.append(node("h3","粘贴角色码，自动计算侍从伤害"),
+  note("优先使用角色码内绑定的侍从装备，其次匹配本机 PoB2 缓存。"),
+  note(window.mygo?.call?"换装后，在 PoB2 重新导入装备与技能。此窗口打开时会自动检查更新。":
+    window.showOpenFilePicker?"首次使用本机缓存，请在「侍从装备」中关联 poe_api_response.json。已授权时会自动读取。":"浏览器无法自动关联本地文件，可在「侍从装备」中选择配套 JSON。","sq-note"),
   note("可在左侧切换玩家装备，分别比较卸鞋、卸甲和只关三旗的结果。"));
  pages.panel.replaceChildren(div);
  pages.damage.replaceChildren(note("导入完整角色后查看侍从各技能伤害与循环。"));
@@ -125,7 +167,8 @@ function intro(){
 }
 function message(t,error=false){status.textContent=t;status.toggleAttribute("data-error",error)}
 function reset(){
- ++loadId; control?.abort();control=null;run.textContent="计算面板";run.disabled=false;
+ clearTimeout(pending);watched=null;
+ ++loadId; control?.abort();control=null;run.textContent="重新计算";run.disabled=false;
  intro();message("");tab("panel");
 }
 function playerMetrics(x){
@@ -227,6 +270,11 @@ function details(x){
  const ok=showPanel(x,m);
  if(rotationSource!==raw.value){counts.clear();rotationSource=raw.value}
  const label=showDamage(x,m);
+ sourceControls();
+ if(!file.files.length && x.equipmentStamp!==undefined && (window.mygo?.call||SquireGear.status()==="ready")){
+  watched={stamp:x.equipmentStamp};
+ }else watched=null;
+ sources.open=!!((x.index||x.equipmentStamp!==undefined)&&!m?.panel);
  if(ok&&m.unknown.length){
   const warning="以下词缀未完整识别，面板仅供估算，穿刺与流血试算已暂停。"+m.unknown.map(t=>(hand[t.slot]||t.slot)+" · "+t.text).join("、");
   for(const page of [pages.panel,pages.damage])page.prepend(note(warning,"sq-warn"));
@@ -248,7 +296,7 @@ function detach(){
  }
  dock.hidden=true;stop.hidden=true;link.hidden=false;run.disabled=false;
  link.textContent="联动画布";
- run.textContent="计算面板";
+ run.textContent="重新计算";
 }
 function unbind(){
  counts.clear();rotationSource="";
@@ -357,8 +405,9 @@ link.onclick=async()=>{
  const source=raw.value;
  if(source.length>10000000||/<!DOCTYPE|<!ENTITY/.test(source)){message("不支持此角色输入。",true);return}
  if(!source.trim()){message("请先载入完整 PoB2 角色。",true);return}
+ clearTimeout(pending);
  const token=++loadId;
- control?.abort();control=null;run.textContent="计算面板";
+ control?.abort();control=null;run.textContent="重新计算";
  link.disabled=true;
  try{
    if(source===recent&&window.squireCanvas.initial()){
@@ -370,7 +419,7 @@ link.onclick=async()=>{
      if(!pob.fullCharacter)throw Error("需要含技能的完整 PoB2 角色。");
      window.squireCanvas.load(pob,source);
    }
- }catch(e){message(e.message,true)}
+ }catch(e){if(token===loadId)message(e.message,true)}
  finally{link.disabled=false}
 };
 window.addEventListener("pagehide",()=>{if(binding)binding.session.close()});
@@ -382,6 +431,7 @@ async function calculate(){
  if(!window.PoB2Core?.squire){message("当前版本缺少侍从内核，请使用配套的完整离线网页。",true);return}
  reset();const id=loadId;control=new AbortController();const signal=control.signal;
  run.textContent="取消计算";
+ pages.panel.replaceChildren(note("正在匹配装备并计算伤害，首次加载可能需要一些时间。","sq-note"));
  const timer=setTimeout(()=>{if(id===loadId)control?.abort()},120000);
  try{
   const f=file.files[0];
@@ -391,11 +441,11 @@ async function calculate(){
   if(signal.aborted||id!==loadId)return;
   const x=await PoB2Core.squire(raw.value,gear,t=>{if(id===loadId)message(t)},signal,variant.value);
   if(id!==loadId)return;
-  const m=details(x);tab("panel");
+  const m=details(x);tab(m.label?"damage":"panel");
   message("等级 "+x.level+"　·　武器组 "+x.weapon+"　·　"+variant.selectedOptions[0].textContent+(m?.panel?"":"。仅有玩家与精魂结果。"));
   if(matchMedia("(max-width:740px)").matches)box.querySelector(".sq-main").scrollIntoView({block:"start"});
  }catch(e){if(id===loadId){intro();message(signal.aborted?"计算超时，请检查输入后重试。":String(e.message).slice(0,230),true)}}
- finally{clearTimeout(timer);if(id===loadId){control=null;run.textContent="计算面板"}}
+ finally{clearTimeout(timer);if(id===loadId){control=null;run.textContent="重新计算";checkUpdate()}}
 }
 box.querySelectorAll("[data-sq]").forEach(b=>b.onclick=()=>tab(b.dataset.sq));
 el("btnSquire").onclick=()=>{
@@ -403,34 +453,46 @@ el("btnSquire").onclick=()=>{
  el("sqRecent").disabled=!now || !!binding;
  if(recent!==now){raw.value=now;recent=now;file.value="";el("sqRoleName").textContent=now?"当前导入角色":"未选文件";el("sqGearName").textContent="自动匹配";reset()}
  box.showModal();
+ sourceControls();
+ clearInterval(pollTimer);pollTimer=setInterval(checkUpdate,4000);
+ checkUpdate();
+ raw.focus();
 };
 function replaceSource(){
  detach();reset();
- file.value="";el("sqGearName").textContent="自动匹配";
+ file.value="";sources.open=false;sourceControls();
  el("sqRoleName").textContent="未选文件";
 }
-el("sqRecent").onclick=()=>{replaceSource();raw.value=recent;el("sqRoleName").textContent="当前导入角色";reset()};
+el("sqRecent").onclick=()=>{replaceSource();raw.value=recent;el("sqRoleName").textContent="当前导入角色";schedule()};
 el("sqXML").onchange=async function(){
  const f=this.files[0];if(!f)return;replaceSource();const id=loadId;raw.value="";this.value="";
- try{if(f.size>10000000)throw Error("角色文件过大。");const text=await f.text();if(id===loadId){raw.value=text;el("sqRoleName").textContent=f.name}}
+ try{if(f.size>10000000)throw Error("角色文件过大。");const text=await f.text();if(id===loadId){raw.value=text;el("sqRoleName").textContent=f.name;schedule()}}
  catch(e){if(id===loadId)message(e.message,true)}
 };
-raw.oninput=()=>{replaceSource();el("sqRoleName").textContent="手动输入"};
-file.onchange=()=>{if(binding)restart();else reset();el("sqGearName").textContent=file.files[0]?.name||"自动匹配"};
-el("sqRemove").onclick=()=>{SquireGear.clear();file.value="";file.onchange()};
-variant.onchange=()=>binding?restart():reset();run.onclick=calculate;
-const connect=el("sqConnect");
-connect.hidden=!window.showOpenFilePicker;
-connect.onclick=async()=>{
- try{
-  await SquireGear.connect();file.value="";
-  el("sqGearName").textContent="PoB2 缓存";
-  if(binding)restart();else if(raw.value.trim()&&!control)calculate();
- }catch(e){if(e.name!=="AbortError")message(e.message,true)}
+// Pasting a whole build a second time replaces the previous one, even without Ctrl+A.
+raw.onpaste=e=>{
+ const text=e.clipboardData?.getData("text/plain")?.trim();
+ if(raw.value && text && (/^(?:<\?xml[^>]*>\s*)?<PathOfBuilding2\b/.test(text)||
+    (text.length>100 && /^e[A-Za-z0-9_+/=\s-]+$/.test(text))))raw.select();
 };
-el("sqClear").onclick=()=>{SquireGear.clear();counts.clear();rotationSource="";detach();raw.value="";file.value="";variant.value="as-is";file.onchange();el("sqRoleName").textContent="未选文件"};
+raw.oninput=e=>{replaceSource();el("sqRoleName").textContent=raw.value.trim()?"已输入角色码":"未选文件";if(!e.isComposing)schedule()};
+file.onchange=()=>{sourceControls();refresh()};
+el("sqRemove").onclick=()=>{if(!file.files.length)SquireGear.clear();file.value="";file.onchange()};
+variant.onchange=refresh;run.onclick=calculate;
+async function authorize(restore){
+ const id=loadId;
+ try{
+  await (restore?SquireGear.reconnect():SquireGear.connect());
+  if(id!==loadId||!box.open)return;
+  file.value="";refresh();
+ }catch(e){if(e.name!=="AbortError"&&id===loadId)message(e.message,true)}
+ finally{sourceControls()}
+}
+connect.onclick=()=>authorize(false);
+reconnect.onclick=()=>authorize(true);
+el("sqClear").onclick=()=>{counts.clear();rotationSource="";replaceSource();raw.value="";variant.value="as-is";raw.focus()};
 el("sqClose").onclick=()=>box.close();
-box.onclose=()=>{if(control)reset();else if(link.disabled)++loadId};
+box.onclose=()=>{clearTimeout(pending);if(control)reset();else if(link.disabled)++loadId};
 box.addEventListener("keydown",e=>e.stopPropagation());
 intro();
 })();

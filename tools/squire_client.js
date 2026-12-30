@@ -27,6 +27,8 @@
    const execute=async text=>{
     const value=await (live?live.session.submit(text,q,progress,signal):run(text,q,progress,signal));
     if(auto.note)value.equipmentNote=auto.note;
+    if(auto.levelWarning)value.equipmentWarning=auto.levelWarning;
+    if(typeof auto.stamp==="string")value.equipmentStamp=auto.stamp;
     return value;
    };
    if(!variant||variant==="as-is")return execute(xml);

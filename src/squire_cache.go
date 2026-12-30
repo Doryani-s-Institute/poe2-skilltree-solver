@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -23,15 +24,36 @@ type gearIdentity struct {
 	IDs  []string `json:"ids"`
 }
 
-func (a *AppService) SquireEquipment(ctx context.Context, raw string) (string, error) {
+func squireCachePath() string {
 	dir := os.Getenv("POE2_POB_DATA_DIR")
 	if dir == "" {
 		dir = bundledPoBData
 	}
 	if !filepath.IsAbs(dir) {
+		return ""
+	}
+	return filepath.Join(dir, "poe_api_response.json")
+}
+
+func squireStamp(info os.FileInfo) string {
+	return strconv.FormatInt(info.ModTime().UnixNano(), 10) + ":" + strconv.FormatInt(info.Size(), 10)
+}
+
+// Poll only metadata. The matching and validation in localSquire still apply on refresh.
+func (a *AppService) SquireCacheStamp(ctx context.Context) string {
+	info, err := os.Stat(squireCachePath())
+	if err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	return squireStamp(info)
+}
+
+func (a *AppService) SquireEquipment(ctx context.Context, raw string) (string, error) {
+	path := squireCachePath()
+	if path == "" {
 		return "", errors.New("未配置 PoB2 缓存目录")
 	}
-	return localSquire(filepath.Join(dir, "poe_api_response.json"), raw)
+	return localSquire(path, raw)
 }
 
 func localSquire(path, raw string) (string, error) {
@@ -91,6 +113,6 @@ func localSquire(path, raw string) (string, error) {
 	if q.Hash == "" && q.Name == "" && matches < 3 {
 		return "", missing
 	}
-	out, err := json.Marshal(map[string]any{"level": c.Level, "squire": c.Squire, "date": info.ModTime().Format("2006-01-02 15:04"), "matched": matches})
+	out, err := json.Marshal(map[string]any{"level": c.Level, "squire": c.Squire, "date": info.ModTime().Format("2006-01-02 15:04"), "matched": matches, "stamp": squireStamp(info)})
 	return string(out), err
 }

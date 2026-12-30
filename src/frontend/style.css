@@ -3634,6 +3634,10 @@ html[data-runtime="web"] .jewel-popover {
 #sqDialog button:hover{filter:brightness(1.13)}
 #sqDialog :disabled{opacity:.52;cursor:default}
 #sqDialog #sqRun{margin-top:4px;width:100%;padding:10px}
+#sqSources{overflow-wrap:anywhere;border-block:1px solid var(--border-subtle);padding-block:10px}
+#sqSources>button{width:100%;margin-top:10px}
+#sqSources>small{display:block;margin-top:6px}
+#sqSources .sq-label{margin-top:10px}
 #sqDialog #sqStatus:empty{display:none}
 #sqDialog section{padding:18px 0 4px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
 #sqDialog .sq-warn,#sqDialog #sqStatus[data-error]{color:var(--danger)}

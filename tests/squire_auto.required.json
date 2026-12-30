@@ -1,0 +1,4 @@
+{
+  "go": ["poe2-passive-solver/TestLocalSquireIdentity"],
+  "edge": ["squire_paste.cjs", "squire_gear.cjs", "squire_handle.cjs"]
+}
