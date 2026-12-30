@@ -188,26 +188,46 @@ def patch_setup(source: str) -> str:
     return _weapon_keystones(source)
 
 
-def native_loader(engine, overlay=None):
-    """Install the same fix in one private LuaJIT VM, before Launch.lua.
+def patch_perform(source: str) -> str:
+    """Project missing reservation mods into the transient cross-set skill only."""
+    anchor = 'activeSkill.skillModList = new("ModList"):ModList(activeSkill.baseSkillModList)'
+    if source.count(anchor) != 1:
+        raise ValueError("Unexpected PoB2 CalcPerform skill initialization")
+    # A paired context is initialized but has not run perform(). Do not mutate
+    # its database: Full DPS may subsequently perform that context itself.
+    return source.replace(anchor, anchor + """
+        if activeSkill.actor ~= env.player and activeSkill.skillData.reservesInAllWeaponSets then
+            local group = activeSkill.socketGroup
+            local owner = group and env.weaponSetEnvs and env.weaponSetEnvs[group.usingSkillSet]
+            local key = "Trusted Kinship"
+            if owner and owner.player == activeSkill.actor
+                and not (owner.keystonesAdded and owner.keystonesAdded[key])
+                and isValueInArray(owner.modDB:List(nil, "Keystone"), key) then
+                -- Use the engine's companion/non-companion tags and values.
+                -- List membership stays boolean even for two grant sources.
+                activeSkill.skillModList:AddList(owner.spec.tree.keystoneMap[key].modList)
+            end
+        end""")
 
-    Keep the squire's own manifest and loader active. It records which
-    files were requested and forwards absolute overlay paths to loadfile.
-    """
+
+def native_loader(engine, overlay=None):
+    """Load both patched modules in one private VM before Launch.lua."""
     from pathlib import Path
     import json
 
-    name = "Modules/CalcSetup.lua"
-    path = Path(overlay or engine) / name
-    setup = patch_setup(path.read_text(encoding="utf-8-sig"))
-    body = "local function loadSetup(...)\n" + setup + "\nend\n"
+    body = "do\n"
+    cases = []
+    for module, patch in (("CalcSetup", patch_setup), ("CalcPerform", patch_perform)):
+        path = Path(overlay or engine) / "Modules" / (module + ".lua")
+        source = patch(path.read_text(encoding="utf-8-sig"))
+        body += f"local function load{module}(...)\n{source}\nend\n"
+        if overlay:
+            # Keep the squire's manifest and its absolute loadfile paths.
+            name = json.dumps(path.as_posix(), ensure_ascii=False)
+            cases.append(f"    if file == {name} then return load{module} end\n")
+        else:
+            body += f'package.preload["Modules.{module}"] = load{module}\n'
     if overlay:
-        body += """local original = loadfile
-function loadfile(file, ...)
-    if file == %s then return loadSetup end
-    return original(file, ...)
-end
-""" % json.dumps(path.as_posix(), ensure_ascii=False)
-    else:
-        body += 'package.preload["Modules.CalcSetup"] = loadSetup\n'
-    return ("do\n" + body + "end\n").encode("utf8")
+        body += "local original = loadfile\nfunction loadfile(file, ...)\n"
+        body += "".join(cases) + "    return original(file, ...)\nend\n"
+    return (body + "end\n").encode("utf8")

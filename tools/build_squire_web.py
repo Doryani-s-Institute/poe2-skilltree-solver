@@ -4,7 +4,7 @@ Usage: python tools/build_squire_web.py V26_CORE BRIDGE OUTPUT
 from pathlib import Path
 import base64,hashlib,io,json,sys,zipfile
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from pob2_keystones import patch_setup
+from pob2_keystones import patch_setup, patch_perform
 source,bridge,output=map(Path,sys.argv[1:])
 sdk=bridge/'web/v1/src'
 sys.path.insert(0,str(sdk))
@@ -34,6 +34,7 @@ with zipfile.ZipFile(io.BytesIO(base64.b64decode(payload))) as inp, zipfile.ZipF
             assert data in (src.read_bytes(),translate(src.read_bytes())), name
             dataOverlay=translate((overlay/name).read_bytes())
             if name=='Modules/CalcPerform.lua':
+                dataOverlay=patch_perform(dataOverlay.decode()).encode()
                 step='doActorAttribsConditions(env, env.minion)'
                 dataOverlay=replace(dataOverlay.decode(),step,step+'\n\t\tif env.webRequirementProbe then return end').encode()
             if name=='Modules/CalcSetup.lua':
@@ -43,6 +44,8 @@ with zipfile.ZipFile(io.BytesIO(base64.b64decode(payload))) as inp, zipfile.ZipF
             put("squire/"+name,dataOverlay)
         if name=='Modules/CalcSetup.lua':
             data=patch_setup(data.decode()).encode()
+        if name=='Modules/CalcPerform.lua':
+            data=patch_perform(data.decode()).encode()
         # Only memoize pure functions. Both caches belong to one webSquire
         # call, including its requirement, skill and presence passes.
         if name=='Data/Global.lua':
