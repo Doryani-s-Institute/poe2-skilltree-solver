@@ -3680,10 +3680,16 @@ html[data-runtime="web"] .jewel-popover {
 #sqDialog .sq-overview{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px;border:1px solid var(--gold-border);border-radius:8px;background:var(--gold-bg-soft);color:var(--gold);text-align:left}
 #sqDialog .sq-overview b{font-size:19px}
 #sqDamagePanel td{white-space:nowrap;vertical-align:middle}
-#sqDamagePanel td small{display:block;margin-top:4px}
-#sqDamagePanel .sq-used{background:var(--gold-bg-soft)}
-#sqDamagePanel .sq-used td:nth-child(6){font-weight:bold;color:var(--gold)}
-#sqDamagePanel input[type=number]{width:62px;padding:6px}
-#sqDamagePanel .sq-choices{display:flex;gap:8px}
+#sqDialog #sqDamagePanel :is(td,th):not(:first-child){text-align:right;width:30%}
+#sqDialog #sqDamagePanel :is(td,th){padding:6px 10px}
+#sqDamagePanel :is(td,th):first-child{color:var(--text-muted)}
+#sqDamagePanel h3{font-size:16px}
+#sqDamagePanel .sq-stats b{font-size:clamp(18px,3vw,25px);overflow-wrap:anywhere}
+@media(max-width:480px){
+ #sqDialog #sqDamagePanel :is(td,th){padding:6px 3px;font-size:12px}
+ #sqDamagePanel .sq-stats>div{padding:9px}
+}
 #sqDamagePanel .sq-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(min-width:1070px){#sqDamagePanel .sq-stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#sqDialog #sqDamagePanel tbody tr:nth-child(8n+1){background:var(--gold-bg-soft);font-weight:600}
+#sqDialog #sqDamagePanel tbody tr:nth-child(8n+1) td{color:var(--gold)}
+#sqDialog #sqDamagePanel thead th{background:var(--bg-elevated)}

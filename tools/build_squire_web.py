@@ -39,22 +39,18 @@ with zipfile.ZipFile(io.BytesIO(base64.b64decode(payload))) as inp, zipfile.ZipF
                 dataOverlay=replace(dataOverlay.decode(),step,step+'\n\t\tif env.webRequirementProbe then return end').encode()
             if name=='Modules/CalcSetup.lua':
                 dataOverlay=patch_setup(dataOverlay.decode()).encode()
+                # Only these two tooltip passes exclude enemy mechanics. Do not
+                # change the player, ranking, eligibility or linked stat passes.
+                dataOverlay=replace(dataOverlay.decode(),'buffMode = "EFFECTIVE"',
+                    'buffMode = override.webViperPart and "COMBAT" or "EFFECTIVE"').encode()
                 # MAIN still performs the full calculation; skip PoB tooltip text.
                 dataOverlay=replace(dataOverlay.decode(),'env.buildBreakdown = mode == "MAIN" or mode == "CALCS"','env.buildBreakdown = mode == "CALCS"').encode()
-            if name=='Modules/CalcOffence.lua':
-                # Keep the original cooldown-limited speed for sustained PoB DPS.
-                # Expose the action budget separately so other skills can fill waits.
-                speed='output.Speed = m_min(output.Speed, 1 / output.Cooldown * output.Repeats)'
-                off=replace(dataOverlay.decode(),speed,'output.BeforeCooldown = output.Speed\n\t\t\t\t\t'+speed)
-                combine='combineStat("Speed", "HARMONICMEAN")'
-                off=replace(off,combine,combine+"""
-        if output.MainHand.BeforeCooldown and output.OffHand.BeforeCooldown then
-            combineStat("BeforeCooldown", "HARMONICMEAN")
-        else
-            combineStat("BeforeCooldown", "OR")
-        end""")
-                useOff='output.Speed = output.OffHand.Speed'
-                dataOverlay=replace(off,useOff,useOff+'\n\t\t\toutput.BeforeCooldown = output.OffHand.BeforeCooldown').encode()
+            if name=='Modules/CalcActiveSkill.lua':
+                marker='activeEffect.statSet = { index = calcs.resolveStatSetIndex(activeEffect.grantedEffect, minionStatSetLookup, skillIndex) }'
+                dataOverlay=replace(dataOverlay.decode(),marker,marker+"""
+            if env.override.webViperPart and activeEffect.grantedEffect.id=="VipersBitePlayer" then
+                activeEffect.statSet.index=env.override.webViperPart
+            end""").encode()
             put("squire/"+name,dataOverlay)
         if name=='Modules/CalcSetup.lua':
             data=patch_setup(data.decode()).encode()
@@ -120,9 +116,9 @@ matchFlags=function(keywordFlags, modKeywordFlags)''').encode()
             host=replace(host,'  mainObject.main:SetMode("BUILD", false, "RouteA_Calc", xmlText)',
                 '  WEB_BOOTED=true\n  end\n  mainObject.main:SetMode("BUILD", false, "RouteA_Calc", xmlText)')
             parts=[read(bridge/('pob_'+k+'.lua')) for k in ('coverage','resources','activity','squire_links','squire_actor')]
-            # Export the final (presence-enabled) actor's own PoB offense.
-            parts[-2]=replace(parts[-2],"      links.skills[i]={id=sk.activeEffect.grantedEffect.id,before=reference[i],average_damage=actor.output.AverageDamage,",
-              read(Path(__file__).with_name("squire_offense.lua")).rstrip())
+            marker="  local function owner(mode)"
+            parts[-2]=replace(parts[-2],marker,read(Path(__file__).with_name("squire_offense.lua"))+'\n'+marker)
+            parts[-1]=replace(parts[-1],"local function compute(i,removed)","local function compute(i,removed,panelPart)")
             parts[-1]=parts[-1].replace('package.loaders','package.searchers')
             # Only item removal probes stop after deriving the attributes.
             # Every displayed actor and attack uses a complete MAIN perform pass.
@@ -130,7 +126,7 @@ matchFlags=function(keywordFlags, modKeywordFlags)''').encode()
     local calcTab=build.calcsTab
     wipeGlobalCache()
     for _,node in pairs(build.spec.nodes) do node.finalModList=node.modList end
-    local primary=calcTab.calcs.initEnv(build,"MAIN")
+    local primary=calcTab.calcs.initEnv(build,"MAIN",{webViperPart=panelPart})
     primary.webRequirementProbe=removed~=nil
     calcTab.calcs.perform(primary)
     calcTab.mainEnv=primary
