@@ -3651,3 +3651,8 @@ html[data-runtime="web"] .jewel-popover {
  .sq-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
  #sqDialog .sq-foot small{font-size:11px}
 }
+#sqDock:not([hidden]){display:grid;gap:4px;flex:none;cursor:pointer;text-align:left;padding:10px 12px;background:#26231e;color:#eee5d8;border:0;border-bottom:1px solid #705631;font-size:12px}
+#sqDock b{color:#eac585}
+#sqDock[data-state=error] span{color:#ffa184}
+#sqDock:hover{background:#362f24}
+#sqStop[hidden],#sqLink[hidden]{display:none}

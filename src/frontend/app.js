@@ -493,7 +493,7 @@
         },
         JSON.parse(localStorage.getItem("poe2_ps_prefs_v2") || localStorage.getItem("poe2_ps_prefs") || "{}")
       );
-      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "23.1.0" };
+      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "23.2.0" };
     },
 
     async solve(req, graphHelper) {
@@ -9184,9 +9184,9 @@
     for (const g of promotedGlobals) allocSet.add(g);
     const allocated = Array.from(allocSet);
     const defAttr = defaultAttrForClass(cls.id);
-    const choices = {};
+    const choices = {...pob.choices};
     for (const id of [...allocated, ...ws["1"], ...ws["2"], ...ws["3"]]) {
-      if (state.tree.nodes[id]?.attr) choices[id] = defAttr;
+      if (state.tree.nodes[id]?.attr && !choices[id]) choices[id] = defAttr;
     }
     return {
       id: "",
@@ -9209,6 +9209,7 @@
   }
 
   function refreshAllUI() {
+    window.squirePanels?.change(state.currentPlan);
     renderStaticLabels();
     renderClassAndAscBar();
     renderOwnedSocketsBar();
@@ -9500,8 +9501,28 @@
 
   let importedCharacter = "";
   window.squireImportedBuild = () => importedCharacter;
-  function loadPlanIntoWorkspace(pl, markDirty = false) {
+  let importedTree = null;
+  function bindCharacter(raw) {
+    importedCharacter=raw;
+    importedTree=SquireTree.capture(state.currentPlan);
+    window.squirePanels.attach(raw,state.currentPlan);
+  }
+  window.squireCanvas = {
+    plan:()=>state.currentPlan,
+    initial:()=>importedTree,
+    load(pob,source){
+      if(state.dirty)throw Error("请保存当前方案，再载入新角色。");
+      const plan=convertPoBResultToPlan(pob);
+      if(window.Poe2WeaponSets.getCapabilities(plan).maxSets<3 && plan.weaponSets["3"].length)
+        throw Error("当前角色未解锁武器组 III。");
+      loadPlanIntoWorkspace(plan,true,true);
+      bindCharacter(source);
+    }
+  };
+  function loadPlanIntoWorkspace(pl, markDirty = false, keepInputs = false) {
+    if(!keepInputs)window.squirePanels?.unbind();
     importedCharacter = "";
+    importedTree = null;
     const jMap = new Map();
     for (const j of pl.activeJewels || []) {
       const mode = j ? normalizeJewelMode(j.mode) : "";
@@ -10369,10 +10390,11 @@
       const raw = document.getElementById("inputImportCode").value;
       const errEl = document.getElementById("importErrorText");
       try {
-        let decoded;
+        let decoded, fullCharacter=false;
         if (window.Poe2PoBCodec && window.Poe2PoBCodec.isPoBInput(raw)) {
           showToast("正在解析 PoB2 導入碼 / pobb.in…");
           const pob = await Backend.importPoB(raw);
+          fullCharacter=pob.fullCharacter;
           decoded = convertPoBResultToPlan(pob);
         } else {
           decoded = await Backend.decodePlan(raw);
@@ -10385,7 +10407,7 @@
         const saved = await Backend.savePlan(decoded);
         state.plans.unshift(saved);
         loadPlanIntoWorkspace(saved, false);
-        if (window.Poe2PoBCodec?.isPoBInput(raw) && !/^(?:https?:\/\/)?pobb[.]in\//i.test(raw.trim())) importedCharacter = raw;
+        if(fullCharacter && !/pobb[.]in\//i.test(raw.trim().slice(0,32))) bindCharacter(raw);
         closeModal();
         showToast(uiDict().savedToast);
       } catch (err) {
