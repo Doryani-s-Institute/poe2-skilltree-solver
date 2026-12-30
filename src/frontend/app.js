@@ -493,7 +493,7 @@
         },
         JSON.parse(localStorage.getItem("poe2_ps_prefs_v2") || localStorage.getItem("poe2_ps_prefs") || "{}")
       );
-      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "23.0.0" };
+      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "23.1.0" };
     },
 
     async solve(req, graphHelper) {
@@ -9498,7 +9498,10 @@
     };
   }
 
+  let importedCharacter = "";
+  window.squireImportedBuild = () => importedCharacter;
   function loadPlanIntoWorkspace(pl, markDirty = false) {
+    importedCharacter = "";
     const jMap = new Map();
     for (const j of pl.activeJewels || []) {
       const mode = j ? normalizeJewelMode(j.mode) : "";
@@ -10382,6 +10385,7 @@
         const saved = await Backend.savePlan(decoded);
         state.plans.unshift(saved);
         loadPlanIntoWorkspace(saved, false);
+        if (window.Poe2PoBCodec?.isPoBInput(raw) && !/^(?:https?:\/\/)?pobb[.]in\//i.test(raw.trim())) importedCharacter = raw;
         closeModal();
         showToast(uiDict().savedToast);
       } catch (err) {
