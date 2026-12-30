@@ -1,4 +1,4 @@
-name: Tree regression
+name: Lightweight CI
 on:
   push:
     branches: [main]
@@ -11,9 +11,9 @@ concurrency:
   group: tree-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  regression:
-    runs-on: windows-latest
-    timeout-minutes: 30
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       CGO_ENABLED: '0'
     steps:
@@ -27,30 +27,19 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '26.15.1'
-      - name: Check, test and build both clients
+      - name: Run static checks, cross-OS compile checks, and fast unit tests
         working-directory: src
         run: |
           go vet ./...
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python ../tools/check_regression.py
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          go build -trimpath -o ../desktop.exe .
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          go build -trimpath -o ../cli.exe ./cmd/passive-solver-cli
-      - name: Verify offline page matches sources
+          GOOS=windows GOARCH=amd64 go vet ./...
+          go test -run '^$' ./...
+          GOOS=windows GOARCH=amd64 go test -exec true -run '^$' ./...
+          go test -count=1 ./internal/store ./cmd/passive-solver-cli
+      - name: Verify version and offline page parity
         run: |
-          if (Test-Path tools/version.py) {
+          if [ -f tools/version.py ]; then
             python tools/version.py
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
+          fi
           python tools/build_standalone_html.py rebuilt.html
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -c "from pathlib import Path as P; import sys; sys.exit(P('rebuilt.html').read_text(encoding='utf8') != P('index.html').read_text(encoding='utf8'))"
-      - name: Offline Edge regression
-        run: |
-          npm install --ignore-scripts --no-save --no-package-lock playwright-core@1.66.1
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python tools/check_regression.py --edge
+          rm -f rebuilt.html

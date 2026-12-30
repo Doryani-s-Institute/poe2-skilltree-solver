@@ -47,7 +47,7 @@ One repository produces three surfaces from a shared Go + JS core:
 │   │   └── store/                       # Plan persistence, POE2J2/POE2P2 & PoB2 XML round-trip codec
 │   └── frontend/                        # Modular JS/HTML/CSS + embedded tree_1_0.json & WebP sprites
 ├── tools/
-│   ├── check_regression.py              # Local & CI Go JSON + offline Edge regression gate
+│   ├── check_regression.py              # Local Go JSON + offline Edge regression gate
 │   ├── version.py                       # VERSION consistency checker / updater
 │   ├── build_standalone_html.py         # Deterministic standalone index.html generator
 │   ├── build_tree_data.py               # Game tree & sprite data rebuild helper (see tools/BUILD.md)
@@ -57,7 +57,7 @@ One repository produces three surfaces from a shared Go + JS core:
 │   └── *.cjs                            # Playwright offline Edge browser regressions (bridge, mobile, sockets, share_context, etc.)
 └── .github/
     └── workflows/
-        └── regression.yml               # Automated CI on push/pull_request/merge_group/workflow_dispatch
+        └── regression.yml               # Lightweight Ubuntu CI (vet, cross-OS compile, fast store/CLI tests, version & index.html parity)
 ```
 
 ---
@@ -81,5 +81,6 @@ One repository produces three surfaces from a shared Go + JS core:
    ```powershell
    python tools/check_regression.py --edge
    ```
-4. **Never skip required tests**: `tools/check_regression.py` reads `go test -count=1 -json` events and fails if any required test in `tests/*.required.json` is missing, renamed, or skipped.
-5. **Respect approval gates**: Never push, open/merge PRs, publish releases, or delete branches without explicit maintainer confirmation. Keep `.github/workflows/regression.yml` Actions pinned to full commit SHAs.
+4. **Never skip required local tests**: `tools/check_regression.py` reads `go test -count=1 -json` events and fails if any required test in `tests/*.required.json` is missing, renamed, or skipped.
+5. **Lightweight GitHub Actions rule**: Keep `.github/workflows/regression.yml` Actions pinned to full commit SHAs and restricted to **low-load checks only** on `ubuntu-latest` (`go vet`, cross-OS test compilation, fast `./internal/store` & `./cmd/passive-solver-cli` unit tests, `tools/version.py`, and standalone `index.html` parity). Never add high-load checks to `.github/workflows/` (such as full Go solver regressions, Playwright/Edge browser regressions, or Windows binary builds); run those locally before opening/merging PRs.
+6. **Respect approval gates**: Never push, open/merge PRs, publish releases, or delete branches without explicit maintainer confirmation.
