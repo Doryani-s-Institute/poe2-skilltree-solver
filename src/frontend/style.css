@@ -3601,6 +3601,11 @@ html[data-runtime="web"] .jewel-popover {
 #timelessPanel { overflow-y:auto; overscroll-behavior:contain; padding:0 5px 5px; }
 #legionDrawerBody.show-seeds :is(#lblLegionTip,#legionSocketList),
 #timelessPanel [hidden], #timelessPanel[hidden] {display:none!important}
+
+#rankPanel { overflow-y:auto; overscroll-behavior:contain; padding:0 4px 8px; min-height:0; }
+#rankPanel[hidden] {display:none!important}
+.timeless-tabs button {white-space:nowrap; padding:7px 1px; font-size:12px}
+#rankPanel .jr-root {max-width:none}
 /* Local squire calculations */
 #sqDialog{padding:0;background:var(--bg-panel);color:var(--text-main);border:1px solid var(--gold-border);border-radius:14px;width:min(1020px,96vw);max-width:96vw;max-height:94dvh;box-shadow:var(--shadow-pop);font-size:14px;line-height:1.55}
 #sqDialog[open]{display:flex;flex-direction:column}

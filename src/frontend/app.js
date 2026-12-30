@@ -493,7 +493,7 @@
         },
         JSON.parse(localStorage.getItem("poe2_ps_prefs_v2") || localStorage.getItem("poe2_ps_prefs") || "{}")
       );
-      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "24.0.0" };
+      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "25.0.0" };
     },
 
     async solve(req, graphHelper) {
@@ -7140,23 +7140,46 @@
     }
   }
 
-  let timelessPanel;
+  let timelessPanel, rankPanel, rankActive=false;
+  let rankBuild="";
+  function mountRanking(api,root) {
+    const native=hasMyGo && !!window.rankLocalJewel;
+    const local=native || !!window.PoB2Core;
+    const byId=new Map(JewelCatalogue.sockets.map(s=>[s.id,s]));
+    return mountJewelRank(root,{
+      sockets:api.sockets, pool:api.pool, overrides:JewelCatalogue.overrides, startAbyss:true,
+      nodes:id=>byId.get(id).nodes.map(n=>({id:n,name:JewelCatalogue.names[n]+(state.tree.nodes[n].refOnly?"（仅涂油）":"")+" · "+n})),
+      local, wasm:!native && local, build:()=>rankBuild,
+      run:(q,progress,signal)=>q.sort==="hits"?JewelSearch.search(q,progress,signal):
+        native ? window.rankLocalJewel(q,progress,signal) : JewelSearch.rank(q,progress,signal),
+      clear:()=>{ if (rankActive) api.preview(null,null,null); },
+      preview:(q,row)=>JewelSearch.preview(api,q,row)
+    });
+  }
   let showSeedTab = true;
   let seedPreview = null;
   function setupTimeless() {
     const byId = id => document.getElementById(id);
     const panel = byId("timelessPanel");
-    const tab = seeds => {
+    const rankRoot=byId("rankPanel");
+    const tab = (seeds,rank=false) => {
+      rankActive=rank;
+      rankRoot.hidden=!rank;
+      byId("showJewelRank").setAttribute("aria-pressed", String(rank));
+      if (!rank) rankPanel?.cancel();
+      seedPreview=null;
       byId("showSeeds").setAttribute("aria-pressed", String(seeds));
-      byId("showKeystones").setAttribute("aria-pressed", String(!seeds));
-      showSeedTab = seeds;
-      byId("lblLegionBadge").textContent = seeds ? "◈ 军团珠宝" : "◈ 军团基石孔";
-      byId("lblLegionSub").textContent = seeds ? "60 个孔位 · 38,800 个种子" : "17 个孔位覆盖 18 处基石";
+      byId("showKeystones").setAttribute("aria-pressed", String(!seeds && !rank));
+      showSeedTab = seeds || rank;
+      byId("lblLegionBadge").textContent = showSeedTab ? "◈ 军团珠宝" : "◈ 军团基石孔";
+      byId("lblLegionSub").textContent = showSeedTab ? "60 个孔位 · 38,800 个种子" : "17 个孔位覆盖 18 处基石";
       panel.hidden = !seeds;
       requestDraw();
-      byId("legionDrawerBody").classList.toggle("show-seeds", seeds);
+      byId("legionDrawerBody").classList.toggle("show-seeds", showSeedTab);
       if (!seeds) timelessPanel?.cancel();
+      else timelessPanel?.refresh();
     };
+    byId("showJewelRank").addEventListener("click", () => tab(false,true));
     byId("showSeeds").addEventListener("click", () => tab(true));
     byId("showKeystones").addEventListener("click", () => tab(false));
     tab(true);
@@ -7184,6 +7207,7 @@
         requestDraw();
       };
       timelessPanel = mountTimeless(panel, api);
+      rankPanel = mountRanking(api,rankRoot);
     } catch (error) {
       panel.textContent = "军团珠宝查询不可用。" + error.message;
     }
@@ -7194,8 +7218,8 @@
     state.flags.legionShowcase = next;
     if (next) {
       if (!timelessPanel) setupTimeless();
-      timelessPanel?.refresh();
-    } else timelessPanel?.cancel();
+      if (!rankActive) timelessPanel?.refresh();
+    } else { timelessPanel?.cancel(); rankPanel?.cancel(); }
     document.getElementById("btnLegionKeystones").classList.toggle("active", next);
     document.getElementById("legionDrawer").classList.toggle("hidden", !next);
     if (next) {
@@ -9301,7 +9325,7 @@
     renderPreferredPopover();
     updateSearchControlsUI();
     renderInspector();
-    if (state.flags.legionShowcase) { renderLegionDrawer(); timelessPanel?.refresh(); }
+    if (state.flags.legionShowcase) { renderLegionDrawer(); if (!rankActive) timelessPanel?.refresh(); }
     if (state.flags.atdShowcase) renderAtdDrawer();
     if (state.flags.timelostShowcase) renderTimelostDrawer();
     if (state.flags.cmShowcase) renderCmDrawer();
@@ -9587,6 +9611,8 @@
   let importedTree = null;
   function bindCharacter(raw) {
     importedCharacter=raw;
+    rankBuild=raw;
+    rankPanel?.setBuild(raw);
     importedTree=SquireTree.capture(state.currentPlan);
     window.squirePanels.attach(raw,state.currentPlan);
   }
@@ -9605,6 +9631,8 @@
   function loadPlanIntoWorkspace(pl, markDirty = false, keepInputs = false) {
     if(!keepInputs)window.squirePanels?.unbind();
     importedCharacter = "";
+    rankBuild="";
+    rankPanel?.setBuild("");
     importedTree = null;
     const jMap = new Map();
     for (const j of pl.activeJewels || []) {
