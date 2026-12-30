@@ -188,7 +188,7 @@ function startLive(initial,plan){
    }catch(e){if(timeout.aborted)throw Error("联动计算超时，请重试。");throw e}
   }
  const scheduler=SquireLive.create({
-  delay:120,
+  delay:32,
   async run({current,cached},signal){
    if(cached!==undefined)return cached;
    // Finish the in-flight request on its own VM. Never restart the expensive
