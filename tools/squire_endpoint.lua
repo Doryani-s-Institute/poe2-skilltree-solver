@@ -1,3 +1,10 @@
+local function finiteNumber(v)
+  if type(v)=="number" and v==v and v~=math.huge and v~=-math.huge then
+    return v==0 and 0 or v
+  end
+  return nil
+end
+
 local function webSquire(xml)
   local data=assert(io.open("/tmp/query.json","rb")):read("*a")
   local q=require("dkjson").decode(data)
@@ -33,7 +40,7 @@ local function webSquire(xml)
   return to_json({ok=true,version=launch.versionNumber,weapon=env.weaponSet,main=env.mainSocketGroup,
     level=build.characterLevel,selected=build.itemsTab.activeItemSet.weaponSet,groups=groups,
     spirit=pob2_resources(build).spirit,index=active==1 and idx or nil,
-    player={Life=out.Life,EnergyShield=out.EnergyShield,Mana=out.Mana,Armour=out.Armour,Evasion=out.Evasion,
+    player={dps=finiteNumber(out.CombinedDPS),ehp=finiteNumber(out.TotalEHP),Life=out.Life,EnergyShield=out.EnergyShield,Mana=out.Mana,Armour=out.Armour,Evasion=out.Evasion,
       Str=out.Str,Dex=out.Dex,Int=out.Int,MovementSpeedMod=out.MovementSpeedMod,BlockChance=out.BlockChance,
       LifeRegenRecovery=out.LifeRegenRecovery,FireResist=out.FireResist,ColdResist=out.ColdResist,
       LightningResist=out.LightningResist,ChaosResist=out.ChaosResist,Ward=out.Ward}})

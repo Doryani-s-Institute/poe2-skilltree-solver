@@ -3668,3 +3668,5 @@ html[data-runtime="web"] .jewel-popover {
 #sqDock[data-state=error] span{color:#ffa184}
 #sqDock:hover{background:#362f24}
 #sqStop[hidden],#sqLink[hidden]{display:none}
+#sqDialog .sq-player {margin-block:8px 12px}
+#sqDialog .sq-player b {font-size:17px;overflow-wrap:anywhere}
