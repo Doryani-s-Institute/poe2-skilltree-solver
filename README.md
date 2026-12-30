@@ -1,4 +1,4 @@
-# PoE2 1.0 角色天赋最优路线求解器 (网页版 v23.2.5)
+# PoE2 1.0 角色天赋最优路线求解器 (网页版 v23.2.6)
 
 > 🌐 **在线网页版（浏览器即开即用，无需下载）**：https://doryani-s-institute.github.io/poe2-skilltree-solver
 
