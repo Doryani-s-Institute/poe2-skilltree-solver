@@ -31,10 +31,11 @@ var embeddedFiles embed.FS
 var SolveProgressEvent = mygo.NewEvent[solver.ProgressUpdate]("solve:progress")
 
 type AppService struct {
-	graph *solver.Graph
-	store *store.Store
-	winMu sync.Mutex
-	win   *mygo.Window
+	jewels jewelRunner
+	graph  *solver.Graph
+	store  *store.Store
+	winMu  sync.Mutex
+	win    *mygo.Window
 
 	solveMu     sync.Mutex
 	solveCancel context.CancelFunc
@@ -70,7 +71,7 @@ func (a *AppService) Bootstrap(ctx context.Context) (*BootstrapResponse, error) 
 		Plans:       plans,
 		Preferences: prefs,
 		DataDir:     a.store.RootDir(),
-		AppVersion:  "24.0.0",
+		AppVersion:  "25.0.0",
 	}, nil
 }
 
@@ -262,7 +263,7 @@ func main() {
 
 	app.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
-			Title:           "PoE2 1.0 角色天赋最优路线求解器 v24",
+			Title:           "PoE2 1.0 角色天赋最优路线求解器 v25",
 			Width:           1480,
 			Height:          885,
 			MinWidth:        1024,
@@ -351,6 +352,7 @@ func runHTTPServer(addr string, frontFS fs.FS, svc *AppService) {
 		pl, err := svc.DecodePlan(r.Context(), body.Code)
 		writeJSON(w, pl, err)
 	})
+	svc.registerJewelRank(mux, addr)
 	mux.Handle("/", http.FileServer(http.FS(frontFS)))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
