@@ -71,7 +71,7 @@ func (a *AppService) Bootstrap(ctx context.Context) (*BootstrapResponse, error) 
 		Plans:       plans,
 		Preferences: prefs,
 		DataDir:     a.store.RootDir(),
-		AppVersion:  "30.0.0",
+		AppVersion:  "31.0.0",
 	}, nil
 }
 
@@ -263,7 +263,7 @@ func main() {
 
 	app.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
-			Title:           "PoE2 1.0 角色天赋最优路线求解器 v30",
+			Title:           "PoE2 1.0 角色天赋最优路线求解器 v31",
 			Width:           1480,
 			Height:          885,
 			MinWidth:        1024,

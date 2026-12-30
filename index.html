@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PoE2 1.0 角色天赋最优路线求解器 v30</title>
+  <title>PoE2 1.0 角色天赋最优路线求解器 v31</title>
   <link rel="icon" href="data:,">
   <script>
     (function () {
@@ -3666,6 +3666,10 @@ html[data-runtime="web"] .jewel-popover {
 #sqDialog button:hover{filter:brightness(1.13)}
 #sqDialog :disabled{opacity:.52;cursor:default}
 #sqDialog #sqRun{margin-top:4px;width:100%;padding:10px}
+#sqSources{overflow-wrap:anywhere;border-block:1px solid var(--border-subtle);padding-block:10px}
+#sqSources>button{width:100%;margin-top:10px}
+#sqSources>small{display:block;margin-top:6px}
+#sqSources .sq-label{margin-top:10px}
 #sqDialog #sqStatus:empty{display:none}
 #sqDialog section{padding:18px 0 4px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
 #sqDialog .sq-warn,#sqDialog #sqStatus[data-error]{color:var(--danger)}
@@ -4432,7 +4436,7 @@ html[data-runtime="web"] .jewel-popover {
         <div class="settings-group">
           <div class="settings-group-title" id="lblSetAbout">关于与 1.0 数据校验</div>
           <div class="about-box">
-            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v30.0.0</span></div>
+            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v31.0.0</span></div>
             <div class="muted-small" id="lblAboutDesc">基于流放之路2 1.0.0c（瓦爾克拉斯征服者 / Conquerors of Wraeclast）正式版最新角色天赋数据构建：主树 4,476 节点、连通珠宝孔 60 个（S01–S60）、基石天赋 38 个、已按 1.0.0c 补丁移除宏偉巨劍（#58815⇄#37084）跳点漏洞连线、完整支持全图合法跳点机制（虛實交織 805 中圈、道路探求者 / 人格分裂跨职业第二起点、從無到有、受控的蛻變 8 环）、条件与隐藏天赋全量收录、可涂油核心天赋 960 个、已开放升华岛 27 座；范围珠宝半径已按 1.0 补丁全局 -30% 与 PoB2 世界坐标 ×1.2 精确校准。</div>
             <div class="muted-small">军团珠宝使用社区公开算法，依据 PoB2 #3194 交叉验证。游戏数据归 Grinding Gear Games 所有。本工具与 Grinding Gear Games 无关联，未经其背书。</div>
             <div class="about-actions">
@@ -4455,13 +4459,17 @@ html[data-runtime="web"] .jewel-popover {
     <div class="sq-content">
       <div class="sq-side">
         <div class="sq-label"><label for="sqRaw">角色构筑</label><button class="ctrl-btn" id="sqRecent" type="button">用导入的角色</button></div>
-        <textarea id="sqRaw" rows="3" spellcheck="false" placeholder="粘贴完整 PoB2 码或 XML"></textarea>
+        <textarea id="sqRaw" rows="3" spellcheck="false" placeholder="粘贴完整 PoB2 角色码，自动计算侍从伤害"></textarea>
         <div class="sq-label"><label class="ctrl-btn" for="sqXML">选择 XML</label><span id="sqRoleName">未选文件</span></div>
         <input type="file" id="sqXML" accept=".xml,.txt" hidden>
-        <div class="sq-label"><label for="sqGear">侍从装备快照</label><button type="button" id="sqRemove" class="sq-link">移除</button></div>
-        <div class="sq-label"><label class="ctrl-btn" for="sqGear">选择 JSON</label><span id="sqGearName">自动匹配</span></div>
-        <button type="button" class="sq-link" id="sqConnect" hidden>关联 PoB2 缓存</button>
-        <input type="file" id="sqGear" accept=".json" hidden>
+        <details id="sqSources">
+          <summary>侍从装备 · <span id="sqGearName">自动匹配</span></summary>
+          <button type="button" class="ctrl-btn" id="sqReconnect" hidden>恢复读取权限</button>
+          <button type="button" class="ctrl-btn" id="sqConnect" hidden>关联 PoB2 缓存</button>
+          <small id="sqRemember" hidden>仅记住所选文件的读取授权，可随时取消关联。</small>
+          <div class="sq-label"><label class="ctrl-btn" for="sqGear">选择 JSON</label><button type="button" id="sqRemove" class="sq-link" hidden>取消关联</button></div>
+          <input type="file" id="sqGear" accept=".json" hidden>
+        </details>
         <label for="sqVariant">玩家装备对照</label>
         <select id="sqVariant">
           <option value="as-is">按原档案</option>
@@ -4472,7 +4480,7 @@ html[data-runtime="web"] .jewel-popover {
         </select>
         <button class="ctrl-btn" id="sqLink" type="button">联动画布</button>
         <button class="sq-link" id="sqStop" type="button" hidden>停止联动</button>
-        <button class="ctrl-btn primary-gold" id="sqRun" type="button">计算面板</button>
+        <button class="ctrl-btn primary-gold" id="sqRun" type="button">重新计算</button>
         <p id="sqStatus" role="status"></p>
         <small>联动画布会载入角色天赋。关闭窗口后可直接改点，在天赋详情查看重算结果。保留角色原武器组和珠宝，忽略画布预览效果。</small>
       </div>
@@ -11201,6 +11209,8 @@ const ranking=(()=>{
    const execute=async text=>{
     const value=await (live?live.session.submit(text,q,progress,signal):run(text,q,progress,signal));
     if(auto.note)value.equipmentNote=auto.note;
+    if(auto.levelWarning)value.equipmentWarning=auto.levelWarning;
+    if(typeof auto.stamp==="string")value.equipmentStamp=auto.stamp;
     return value;
    };
    if(!variant||variant==="as-is")return execute(xml);
@@ -12484,11 +12494,143 @@ host.SquireTree=Object.freeze({capture,apply,readChoices,specOf});
 // the PoB cache. A passive edit must never swap equipment under the user.
 (function(host){
 "use strict";
-let handle;
+const DB_NAME="poe2-squire-gear",STORE_NAME="handles",HANDLE_KEY="pob2-cache";
+const CACHE_NAME="poe_api_response.json";
 const slots=["Weapon 1","Weapon 2","Helmet","Body Armour","Gloves","Boots"];
 const fail="请在 PoB2 导入该角色的装备与技能，更新 poe_api_response.json 后重新计算。";
+const needConnect="请点「关联 PoB2 缓存」，选择 PoB2 目录里的 poe_api_response.json。下次有读取权限时会自动匹配。";
+const needReconnect="已记住 poe_api_response.json，请点「恢复读取权限」或重新选择文件。";
+let handle=null,state="none",restored=false,epoch=0,inFlightRestore=null,writeQueue=Promise.resolve();
 const attr=(node,key)=>node?.getAttribute(key)||"";
-const digest=async (text,algo)=>Array.from(new Uint8Array(await crypto.subtle.digest(algo,new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,"0")).join("");
+const digest=async (text,algo)=>Array.from(new Uint8Array(await (host.crypto||crypto).subtle.digest(algo,new (host.TextEncoder||TextEncoder)().encode(text))),b=>b.toString(16).padStart(2,"0")).join("");
+const validHandle=h=>!!h&&typeof h==="object"&&h.name===CACHE_NAME&&(h.kind===undefined||h.kind==="file")&&typeof h.getFile==="function";
+const fileStamp=file=>Number.isFinite(file?.lastModified)&&Number.isFinite(file?.size)?file.lastModified+":"+file.size:"";
+function openDB(){
+ return new Promise(resolve=>{
+  const idb=host.indexedDB;
+  if(!idb||typeof idb.open!=="function")return resolve(null);
+  let settled=false;
+  const done=v=>{if(!settled){settled=true;resolve(v);}};
+  try{
+   const req=idb.open(DB_NAME,1);
+   if(!req)return done(null);
+   req.onupgradeneeded=()=>{
+    try{
+     const db=req.result;
+     if(!db.objectStoreNames.contains(STORE_NAME))db.createObjectStore(STORE_NAME);
+    }catch{}
+   };
+   req.onsuccess=()=>done(req.result||null);
+   req.onerror=()=>done(null);
+   req.onblocked=()=>done(null);
+  }catch{
+   done(null);
+  }
+ });
+}
+function idbGet(){
+ return openDB().then(db=>{
+  if(!db)return null;
+  return new Promise(resolve=>{
+   let settled=false,val=null;
+   const done=v=>{if(!settled){settled=true;try{db.close?.();}catch{}resolve(v);}};
+   try{
+    const tx=db.transaction(STORE_NAME,"readonly");
+    const req=tx.objectStore(STORE_NAME).get(HANDLE_KEY);
+    req.onsuccess=()=>{val=req.result??null;};
+    req.onerror=()=>done(null);
+    tx.oncomplete=()=>done(val);
+    tx.onerror=()=>done(null);
+    tx.onabort=()=>done(null);
+   }catch{
+    done(null);
+   }
+  });
+ });
+}
+function idbWrite(action,value){
+ return openDB().then(db=>{
+  if(!db)return false;
+  return new Promise(resolve=>{
+   let settled=false;
+   const done=v=>{if(!settled){settled=true;try{db.close?.();}catch{}resolve(v);}};
+   try{
+    const tx=db.transaction(STORE_NAME,"readwrite");
+    const store=tx.objectStore(STORE_NAME);
+    const req=action==="put"?store.put(value,HANDLE_KEY):store.delete(HANDLE_KEY);
+    if(req)req.onerror=()=>done(false);
+    tx.oncomplete=()=>done(true);
+    tx.onerror=()=>done(false);
+    tx.onabort=()=>done(false);
+   }catch{
+    done(false);
+   }
+  });
+ });
+}
+function persistHandle(next,gen){
+ if(!validHandle(next))return Promise.resolve(false);
+ const task=writeQueue.then(()=>gen===epoch?idbWrite("put",next):false).catch(()=>false);
+ writeQueue=task;
+ return task;
+}
+function forgetHandle(){
+ const task=writeQueue.then(()=>idbWrite("delete")).catch(()=>false);
+ writeQueue=task;
+ return task;
+}
+async function checkPermission(h){
+ if(!validHandle(h))return "denied";
+ if(typeof h.queryPermission!=="function")return "granted";
+ try{
+  const p=await h.queryPermission({mode:"read"});
+  return p==="granted"||p==="prompt"||p==="denied"?p:"denied";
+ }catch{
+  return "denied";
+ }
+}
+async function handleNotAllowed(cur,gen){
+ if(gen!==epoch||cur!==handle)return "none";
+ if(typeof cur.queryPermission==="function"){
+  const p=await checkPermission(cur);
+  if(gen!==epoch||cur!==handle)return "none";
+  if(p==="prompt"){state="prompt";return "prompt";}
+ }else if(typeof cur.requestPermission==="function"){
+  state="prompt";
+  return "prompt";
+ }
+ handle=null;
+ state="none";
+ return "none";
+}
+function restore(gen){
+ if(host.mygo?.call||restored)return Promise.resolve(null);
+ if(inFlightRestore)return inFlightRestore;
+ const task=(async()=>{
+  try{
+   await writeQueue;
+   if(gen!==epoch)return null;
+   const saved=await idbGet();
+   if(gen!==epoch)return null;
+   if(!validHandle(saved)){restored=true;handle=null;state="none";return null;}
+   const perm=await checkPermission(saved);
+   if(gen!==epoch)return null;
+   restored=true;
+   if(perm==="granted"){handle=saved;state="ready";return perm;}
+   if(perm==="prompt"){handle=saved;state="prompt";return perm;}
+   handle=null;
+   state="none";
+   return perm;
+  }catch{
+   if(gen===epoch){restored=true;handle=null;state="none";}
+   return null;
+  }finally{
+   if(inFlightRestore===task)inFlightRestore=null;
+  }
+ })();
+ inFlightRestore=task;
+ return task;
+}
 function identity(doc){
  const items=doc.querySelector("Items"),set=attr(items,"activeItemSet")||"1";
  const equipped=[...items.querySelectorAll("ItemSet")].find(x=>attr(x,"id")===set)||items;
@@ -12528,7 +12670,7 @@ async function fromResponse(raw,id,date){
 }
 async function load(xml,manual){
  if(manual?.schema)return {};
- const doc=new DOMParser().parseFromString(xml,"application/xml");
+ const doc=new (host.DOMParser||DOMParser)().parseFromString(xml,"application/xml");
  if(!doc.querySelector('Gem[skillId="SquireCompanionPlayer"]')||!doc.querySelector("Items"))return {};
  const level=Number(attr(doc.querySelector("Build"),"level"));
  if(!manual){
@@ -12537,16 +12679,42 @@ async function load(xml,manual){
  }
  try{
   const id=identity(doc);
-  let found;
-  if(manual)found=await fromResponse(manual,id,"手动文件");
-  else if(handle){
-   const file=await handle.getFile();
-   if(file.size>4*1024*1024)throw Error(fail);
-   found=await fromResponse(JSON.parse(await file.text()),id,new Date(file.lastModified).toLocaleString("zh-CN"));
+  let found,stamp;
+  if(manual){
+   found=await fromResponse(manual,id,"手动文件");
   }else if(host.mygo?.call){
    found=JSON.parse(await host.mygo.call("AppService.SquireEquipment",JSON.stringify(id)));
-  }else return {note:"浏览器需要你先点「关联 PoB2 缓存」，选择 poe_api_response.json。本页后续导入会自动匹配。"};
-  if(!Number.isInteger(found.level)||found.level<1||found.level>100||found.squire?.length!==6)throw Error(fail);
+   if(typeof found?.stamp==="string")stamp=found.stamp;
+  }else{
+   const gen=epoch;
+   let perm;
+   if(!handle&&!restored)perm=await restore(gen);
+   if(gen!==epoch||!handle)return {note:host.showOpenFilePicker?needConnect:"请在「侍从装备」中选择 poe_api_response.json 或配套快照。"};
+   const cur=handle;
+   if(!perm)perm=await checkPermission(cur);
+   if(gen!==epoch||cur!==handle)return {note:needConnect};
+   if(perm==="prompt"){state="prompt";return {note:needReconnect};}
+   if(perm!=="granted"){handle=null;state="none";return {note:needConnect};}
+   state="ready";
+   let file,text;
+   try{
+    file=await cur.getFile();
+    if(gen!==epoch||cur!==handle)return {note:needConnect};
+    if(file.size>4*1024*1024)throw Error(fail);
+    stamp=fileStamp(file);
+    text=await file.text();
+   }catch(e){
+    if(e?.name==="NotAllowedError"){
+     const next=await handleNotAllowed(cur,gen);
+     return {note:next==="prompt"?needReconnect:needConnect};
+    }
+    throw e;
+   }
+   if(gen!==epoch||cur!==handle)return {note:needConnect};
+   found=await fromResponse(JSON.parse(text),id,new Date(file.lastModified).toLocaleString("zh-CN"));
+   if(gen!==epoch||cur!==handle)return {note:needConnect};
+  }
+  if(!Number.isInteger(found?.level)||found.level<1||found.level>100||found.squire?.length!==6)throw Error(fail);
   const seen=new Set(),parts=new Set();
   for(const it of found.squire){
    if(!it?.id||seen.has(it.id)||parts.has(it.inventoryId)||!/^MercenaryCompanion(Weapon|Offhand|Helm|BodyArmour|Gloves|Boots)$/.test(it.inventoryId)||
@@ -12555,23 +12723,94 @@ async function load(xml,manual){
   }
   const gear={schema:"pob-bridge.squire.v1",level,squire:found.squire,
     xml_sha256:await digest(xml.replace(/^\uFEFF/,"").replace(/\r\n/g,"\n"),"SHA-256")};
-  const changed=level!==found.level?" · 缓存为 "+found.level+" 级，沿用缓存装备按 "+level+" 级试算，请核对是否换装。":"";
-  return {gear,note:"已匹配 PoB2 缓存 · "+found.date+" · 玩家装备匹配 "+found.matched+" 件"+changed};
+  const out={gear,note:"已匹配 PoB2 缓存 · "+found.date+" · 玩家装备匹配 "+found.matched+" 件"};
+  if(level!==found.level){
+   out.levelWarning="缓存为 "+found.level+" 级，沿用缓存装备按 "+level+" 级试算，请核对是否换装。";
+   out.note+=" · "+out.levelWarning;
+  }
+  if(typeof stamp==="string")out.stamp=stamp;
+  return out;
  }catch(e){
   if(manual)throw e;
-  return {note:"未能匹配本机侍从装备。"+fail};
+  // Capture the failed lookup before WASM starts so updates during calculation are noticed.
+  let version;
+  try{version=host.mygo?.call?await host.mygo.call("AppService.SquireCacheStamp"):await stamp()}catch{}
+  return {note:"未能匹配本机侍从装备。"+fail,stamp:version};
  }
 }
 function resolve(xml,manual,session){
  if(!session)return load(xml,manual);
  return session.result||=load(xml,manual);
 }
-async function connect(){
- const [next]=await host.showOpenFilePicker({multiple:false,types:[{description:"PoB2 角色缓存",accept:{"application/json":[".json"]}}]});
- if(next.name!=="poe_api_response.json")throw Error("请选择 PoB2 目录里的 poe_api_response.json。");
- handle=next;
+function status(){
+ return state;
 }
-host.SquireGear=Object.freeze({resolve,connect,clear(){handle=null}});
+async function stamp(){
+ if(host.mygo?.call||!handle||state!=="ready")return "";
+ const cur=handle,gen=epoch;
+ try{
+  const perm=await checkPermission(cur);
+  if(gen!==epoch||cur!==handle)return "";
+  if(perm==="prompt"){state="prompt";return "";}
+  if(perm!=="granted"){handle=null;state="none";return "";}
+  const file=await cur.getFile();
+  if(gen!==epoch||cur!==handle)return "";
+  return fileStamp(file);
+ }catch(e){
+  if(gen===epoch&&cur===handle&&e?.name==="NotAllowedError")await handleNotAllowed(cur,gen);
+  return "";
+ }
+}
+async function connect(){
+ if(typeof host.showOpenFilePicker!=="function")
+  throw Error("当前浏览器不支持直接选择缓存文件，请改用手动导入。");
+ const gen=epoch;
+ const picked=await host.showOpenFilePicker({multiple:false,types:[{description:"PoB2 角色缓存",accept:{"application/json":[".json"]}}]});
+ const next=picked?.[0];
+ if(!validHandle(next))throw Error("请选择 PoB2 目录里的 poe_api_response.json。");
+ if(gen!==epoch)return;
+ const nextGen=++epoch;
+ handle=next;
+ state="ready";
+ restored=true;
+ inFlightRestore=null;
+ if(!host.mygo?.call)await persistHandle(next,nextGen);
+}
+async function reconnect(){
+ const cur=handle,gen=epoch;
+ if(host.mygo?.call||!cur||typeof cur.requestPermission!=="function")
+  throw Error("没有可恢复的 poe_api_response.json 授权，请重新选择文件。");
+ let perm;
+ try{
+  perm=await cur.requestPermission({mode:"read"});
+ }catch{
+  if(gen===epoch&&cur===handle){handle=null;state="none";forgetHandle();}
+  throw Error("已记住的 poe_api_response.json 授权不可用，请重新选择文件。");
+ }
+ if(gen!==epoch||cur!==handle)
+  throw Error("缓存授权已重置，请重新选择 poe_api_response.json。");
+ if(perm==="granted"){
+  state="ready";
+  return true;
+ }
+ if(perm==="prompt"){
+  state="prompt";
+  throw Error("未确认 poe_api_response.json 读取权限，请重试恢复或重新选择文件。");
+ }
+ handle=null;
+ state="none";
+ forgetHandle();
+ throw Error("浏览器拒绝了 poe_api_response.json 读取权限，请重新选择文件。");
+}
+function clear(){
+ epoch++;
+ handle=null;
+ state="none";
+ restored=true;
+ inFlightRestore=null;
+ if(!host.mygo?.call)forgetHandle();
+}
+host.SquireGear=Object.freeze({resolve,connect,reconnect,clear,status,stamp});
 })(globalThis);
 
 </script>
@@ -12660,6 +12899,46 @@ const el=id=>document.getElementById(id), box=el("sqDialog"), raw=el("sqRaw"), f
  variant=el("sqVariant"), run=el("sqRun"), status=el("sqStatus"),
  pages={panel:el("sqPanel"),damage:el("sqDamagePanel"),spirit:el("sqSpirit"),hits:el("sqHits")};
 let control, recent="", loadId=0;
+let pending, watched, polling=false;
+const sources=el("sqSources"),connect=el("sqConnect"),reconnect=el("sqReconnect");
+function sourceControls(){
+ const manual=file.files[0], state=SquireGear.status();
+ const browser=!window.mygo?.call && !!window.showOpenFilePicker;
+ connect.hidden=!browser;
+ connect.textContent=state==="none"?"关联 PoB2 缓存":"重新选择缓存";
+ reconnect.hidden=!browser||state!=="prompt";
+ el("sqRemember").hidden=!browser;
+ el("sqRemove").hidden=!manual&&state==="none";
+ el("sqRemove").textContent=manual?"移除快照":"取消关联";
+ el("sqGearName").textContent=manual?.name||(state==="prompt"?"待授权":state==="ready"?"PoB2 缓存":"自动匹配");
+}
+function schedule(){
+ clearTimeout(pending);
+ if(!raw.value.trim())return;
+ message("正在准备匹配侍从装备…");
+ pending=setTimeout(()=>{if(box.open)calculate()},350);
+}
+function refresh(){
+ if(binding)restart();
+ else {reset();schedule()}
+}
+async function stamp(){
+ try{return window.mygo?.call ? await window.mygo.call("AppService.SquireCacheStamp") : await SquireGear.stamp()}
+ catch{return null}
+}
+async function checkUpdate(){
+ const current=watched;
+ if(!current||polling||!box.open||document.hidden||control||run.disabled||link.disabled)return;
+ polling=true;
+ try{
+  const next=await stamp();
+  if(next==null||current!==watched||!box.open||run.disabled||link.disabled)return;
+  if(next!==current.stamp)refresh();
+ }finally{polling=false}
+}
+let pollTimer;
+box.addEventListener("close",()=>clearInterval(pollTimer));
+window.addEventListener("focus",checkUpdate);
 const arr=x=>Array.isArray(x)?x:[], fmt=n=>Number.isFinite(n)?(n===0?0:n).toLocaleString("zh-CN",{maximumFractionDigits:3}):"—";
 const percent=n=>Number.isFinite(n)?(n>0?"+":"")+fmt(n)+"%":"—";
 const names={VipersBitePlayer:"毒蛇噬咬",ViperStrikePlayer:"毒蛇打击",
@@ -12762,6 +13041,7 @@ function showDamage(x,m){
  const equal=node("button","各用一次","ctrl-btn");equal.onclick=()=>preset(-1);controls.append(equal);
  const details=node("details");
  details.append(node("summary","攻速、命中率、暴击与双手平均伤害"),table(["技能","命中率","暴击率","主手","副手","攻速 / 施速","命中频率"],more));
+ if(x.equipmentWarning)p.append(note(x.equipmentWarning,"sq-warn"));
  p.append(summary,list,controls,hint,details,
   note("按双方在增益范围内估算。次数 / 秒已计入冷却，平均伤害已计入命中率，单技能 DPS 包含内核计算的命中与持续伤害。循环允许穿插冷却，持续伤害按动作时间加权。未模拟侍从 AI、跨技能异常叠层和额外穿刺拔出。"),
   note(x.equipmentNote||"使用手动载入的侍从装备。"));
@@ -12770,9 +13050,10 @@ function showDamage(x,m){
 }
 function intro(){
  const div=node("div",null,"sq-intro");
- div.append(node("h3","导入角色后自动匹配侍从装备"),
-  note("载入完整角色即可查看 PoB 扣费、武器组和保留差额。"),
-  note("优先使用角色绑定的侍从装备组，其次读取本机 PoB2 缓存。也可手动选择配套 JSON。","sq-note"),
+ div.append(node("h3","粘贴角色码，自动计算侍从伤害"),
+  note("优先使用角色码内绑定的侍从装备，其次匹配本机 PoB2 缓存。"),
+  note(window.mygo?.call?"换装后，在 PoB2 重新导入装备与技能。此窗口打开时会自动检查更新。":
+    window.showOpenFilePicker?"首次使用本机缓存，请在「侍从装备」中关联 poe_api_response.json。已授权时会自动读取。":"浏览器无法自动关联本地文件，可在「侍从装备」中选择配套 JSON。","sq-note"),
   note("可在左侧切换玩家装备，分别比较卸鞋、卸甲和只关三旗的结果。"));
  pages.panel.replaceChildren(div);
  pages.damage.replaceChildren(note("导入完整角色后查看侍从各技能伤害与循环。"));
@@ -12781,7 +13062,8 @@ function intro(){
 }
 function message(t,error=false){status.textContent=t;status.toggleAttribute("data-error",error)}
 function reset(){
- ++loadId; control?.abort();control=null;run.textContent="计算面板";run.disabled=false;
+ clearTimeout(pending);watched=null;
+ ++loadId; control?.abort();control=null;run.textContent="重新计算";run.disabled=false;
  intro();message("");tab("panel");
 }
 function playerMetrics(x){
@@ -12883,6 +13165,11 @@ function details(x){
  const ok=showPanel(x,m);
  if(rotationSource!==raw.value){counts.clear();rotationSource=raw.value}
  const label=showDamage(x,m);
+ sourceControls();
+ if(!file.files.length && x.equipmentStamp!==undefined && (window.mygo?.call||SquireGear.status()==="ready")){
+  watched={stamp:x.equipmentStamp};
+ }else watched=null;
+ sources.open=!!((x.index||x.equipmentStamp!==undefined)&&!m?.panel);
  if(ok&&m.unknown.length){
   const warning="以下词缀未完整识别，面板仅供估算，穿刺与流血试算已暂停。"+m.unknown.map(t=>(hand[t.slot]||t.slot)+" · "+t.text).join("、");
   for(const page of [pages.panel,pages.damage])page.prepend(note(warning,"sq-warn"));
@@ -12904,7 +13191,7 @@ function detach(){
  }
  dock.hidden=true;stop.hidden=true;link.hidden=false;run.disabled=false;
  link.textContent="联动画布";
- run.textContent="计算面板";
+ run.textContent="重新计算";
 }
 function unbind(){
  counts.clear();rotationSource="";
@@ -13013,8 +13300,9 @@ link.onclick=async()=>{
  const source=raw.value;
  if(source.length>10000000||/<!DOCTYPE|<!ENTITY/.test(source)){message("不支持此角色输入。",true);return}
  if(!source.trim()){message("请先载入完整 PoB2 角色。",true);return}
+ clearTimeout(pending);
  const token=++loadId;
- control?.abort();control=null;run.textContent="计算面板";
+ control?.abort();control=null;run.textContent="重新计算";
  link.disabled=true;
  try{
    if(source===recent&&window.squireCanvas.initial()){
@@ -13026,7 +13314,7 @@ link.onclick=async()=>{
      if(!pob.fullCharacter)throw Error("需要含技能的完整 PoB2 角色。");
      window.squireCanvas.load(pob,source);
    }
- }catch(e){message(e.message,true)}
+ }catch(e){if(token===loadId)message(e.message,true)}
  finally{link.disabled=false}
 };
 window.addEventListener("pagehide",()=>{if(binding)binding.session.close()});
@@ -13038,6 +13326,7 @@ async function calculate(){
  if(!window.PoB2Core?.squire){message("当前版本缺少侍从内核，请使用配套的完整离线网页。",true);return}
  reset();const id=loadId;control=new AbortController();const signal=control.signal;
  run.textContent="取消计算";
+ pages.panel.replaceChildren(note("正在匹配装备并计算伤害，首次加载可能需要一些时间。","sq-note"));
  const timer=setTimeout(()=>{if(id===loadId)control?.abort()},120000);
  try{
   const f=file.files[0];
@@ -13047,11 +13336,11 @@ async function calculate(){
   if(signal.aborted||id!==loadId)return;
   const x=await PoB2Core.squire(raw.value,gear,t=>{if(id===loadId)message(t)},signal,variant.value);
   if(id!==loadId)return;
-  const m=details(x);tab("panel");
+  const m=details(x);tab(m.label?"damage":"panel");
   message("等级 "+x.level+"　·　武器组 "+x.weapon+"　·　"+variant.selectedOptions[0].textContent+(m?.panel?"":"。仅有玩家与精魂结果。"));
   if(matchMedia("(max-width:740px)").matches)box.querySelector(".sq-main").scrollIntoView({block:"start"});
  }catch(e){if(id===loadId){intro();message(signal.aborted?"计算超时，请检查输入后重试。":String(e.message).slice(0,230),true)}}
- finally{clearTimeout(timer);if(id===loadId){control=null;run.textContent="计算面板"}}
+ finally{clearTimeout(timer);if(id===loadId){control=null;run.textContent="重新计算";checkUpdate()}}
 }
 box.querySelectorAll("[data-sq]").forEach(b=>b.onclick=()=>tab(b.dataset.sq));
 el("btnSquire").onclick=()=>{
@@ -13059,34 +13348,46 @@ el("btnSquire").onclick=()=>{
  el("sqRecent").disabled=!now || !!binding;
  if(recent!==now){raw.value=now;recent=now;file.value="";el("sqRoleName").textContent=now?"当前导入角色":"未选文件";el("sqGearName").textContent="自动匹配";reset()}
  box.showModal();
+ sourceControls();
+ clearInterval(pollTimer);pollTimer=setInterval(checkUpdate,4000);
+ checkUpdate();
+ raw.focus();
 };
 function replaceSource(){
  detach();reset();
- file.value="";el("sqGearName").textContent="自动匹配";
+ file.value="";sources.open=false;sourceControls();
  el("sqRoleName").textContent="未选文件";
 }
-el("sqRecent").onclick=()=>{replaceSource();raw.value=recent;el("sqRoleName").textContent="当前导入角色";reset()};
+el("sqRecent").onclick=()=>{replaceSource();raw.value=recent;el("sqRoleName").textContent="当前导入角色";schedule()};
 el("sqXML").onchange=async function(){
  const f=this.files[0];if(!f)return;replaceSource();const id=loadId;raw.value="";this.value="";
- try{if(f.size>10000000)throw Error("角色文件过大。");const text=await f.text();if(id===loadId){raw.value=text;el("sqRoleName").textContent=f.name}}
+ try{if(f.size>10000000)throw Error("角色文件过大。");const text=await f.text();if(id===loadId){raw.value=text;el("sqRoleName").textContent=f.name;schedule()}}
  catch(e){if(id===loadId)message(e.message,true)}
 };
-raw.oninput=()=>{replaceSource();el("sqRoleName").textContent="手动输入"};
-file.onchange=()=>{if(binding)restart();else reset();el("sqGearName").textContent=file.files[0]?.name||"自动匹配"};
-el("sqRemove").onclick=()=>{SquireGear.clear();file.value="";file.onchange()};
-variant.onchange=()=>binding?restart():reset();run.onclick=calculate;
-const connect=el("sqConnect");
-connect.hidden=!window.showOpenFilePicker;
-connect.onclick=async()=>{
- try{
-  await SquireGear.connect();file.value="";
-  el("sqGearName").textContent="PoB2 缓存";
-  if(binding)restart();else if(raw.value.trim()&&!control)calculate();
- }catch(e){if(e.name!=="AbortError")message(e.message,true)}
+// Pasting a whole build a second time replaces the previous one, even without Ctrl+A.
+raw.onpaste=e=>{
+ const text=e.clipboardData?.getData("text/plain")?.trim();
+ if(raw.value && text && (/^(?:<\?xml[^>]*>\s*)?<PathOfBuilding2\b/.test(text)||
+    (text.length>100 && /^e[A-Za-z0-9_+/=\s-]+$/.test(text))))raw.select();
 };
-el("sqClear").onclick=()=>{SquireGear.clear();counts.clear();rotationSource="";detach();raw.value="";file.value="";variant.value="as-is";file.onchange();el("sqRoleName").textContent="未选文件"};
+raw.oninput=e=>{replaceSource();el("sqRoleName").textContent=raw.value.trim()?"已输入角色码":"未选文件";if(!e.isComposing)schedule()};
+file.onchange=()=>{sourceControls();refresh()};
+el("sqRemove").onclick=()=>{if(!file.files.length)SquireGear.clear();file.value="";file.onchange()};
+variant.onchange=refresh;run.onclick=calculate;
+async function authorize(restore){
+ const id=loadId;
+ try{
+  await (restore?SquireGear.reconnect():SquireGear.connect());
+  if(id!==loadId||!box.open)return;
+  file.value="";refresh();
+ }catch(e){if(e.name!=="AbortError"&&id===loadId)message(e.message,true)}
+ finally{sourceControls()}
+}
+connect.onclick=()=>authorize(false);
+reconnect.onclick=()=>authorize(true);
+el("sqClear").onclick=()=>{counts.clear();rotationSource="";replaceSource();raw.value="";variant.value="as-is";raw.focus()};
 el("sqClose").onclick=()=>box.close();
-box.onclose=()=>{if(control)reset();else if(link.disabled)++loadId};
+box.onclose=()=>{clearTimeout(pending);if(control)reset();else if(link.disabled)++loadId};
 box.addEventListener("keydown",e=>e.stopPropagation());
 intro();
 })();
@@ -14409,7 +14710,7 @@ window.__INLINE_GROUP_BG_WEBP__ = 'data:image/webp;base64,UklGRgQ6BwBXRUJQVlA4WA
         },
         JSON.parse(localStorage.getItem("poe2_ps_prefs_v2") || localStorage.getItem("poe2_ps_prefs") || "{}")
       );
-      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "30.0.0" };
+      return { plans, preferences, dataDir: "localStorage (Browser Offline)", appVersion: "31.0.0" };
     },
 
     async solve(req, graphHelper) {

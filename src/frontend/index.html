@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PoE2 1.0 角色天赋最优路线求解器 v30</title>
+  <title>PoE2 1.0 角色天赋最优路线求解器 v31</title>
   <link rel="icon" href="data:,">
   <script>
     (function () {
@@ -745,7 +745,7 @@
         <div class="settings-group">
           <div class="settings-group-title" id="lblSetAbout">关于与 1.0 数据校验</div>
           <div class="about-box">
-            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v30.0.0</span></div>
+            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v31.0.0</span></div>
             <div class="muted-small" id="lblAboutDesc">基于流放之路2 1.0.0c（瓦爾克拉斯征服者 / Conquerors of Wraeclast）正式版最新角色天赋数据构建：主树 4,476 节点、连通珠宝孔 60 个（S01–S60）、基石天赋 38 个、已按 1.0.0c 补丁移除宏偉巨劍（#58815⇄#37084）跳点漏洞连线、完整支持全图合法跳点机制（虛實交織 805 中圈、道路探求者 / 人格分裂跨职业第二起点、從無到有、受控的蛻變 8 环）、条件与隐藏天赋全量收录、可涂油核心天赋 960 个、已开放升华岛 27 座；范围珠宝半径已按 1.0 补丁全局 -30% 与 PoB2 世界坐标 ×1.2 精确校准。</div>
             <div class="muted-small">军团珠宝使用社区公开算法，依据 PoB2 #3194 交叉验证。游戏数据归 Grinding Gear Games 所有。本工具与 Grinding Gear Games 无关联，未经其背书。</div>
             <div class="about-actions">
@@ -768,13 +768,17 @@
     <div class="sq-content">
       <div class="sq-side">
         <div class="sq-label"><label for="sqRaw">角色构筑</label><button class="ctrl-btn" id="sqRecent" type="button">用导入的角色</button></div>
-        <textarea id="sqRaw" rows="3" spellcheck="false" placeholder="粘贴完整 PoB2 码或 XML"></textarea>
+        <textarea id="sqRaw" rows="3" spellcheck="false" placeholder="粘贴完整 PoB2 角色码，自动计算侍从伤害"></textarea>
         <div class="sq-label"><label class="ctrl-btn" for="sqXML">选择 XML</label><span id="sqRoleName">未选文件</span></div>
         <input type="file" id="sqXML" accept=".xml,.txt" hidden>
-        <div class="sq-label"><label for="sqGear">侍从装备快照</label><button type="button" id="sqRemove" class="sq-link">移除</button></div>
-        <div class="sq-label"><label class="ctrl-btn" for="sqGear">选择 JSON</label><span id="sqGearName">自动匹配</span></div>
-        <button type="button" class="sq-link" id="sqConnect" hidden>关联 PoB2 缓存</button>
-        <input type="file" id="sqGear" accept=".json" hidden>
+        <details id="sqSources">
+          <summary>侍从装备 · <span id="sqGearName">自动匹配</span></summary>
+          <button type="button" class="ctrl-btn" id="sqReconnect" hidden>恢复读取权限</button>
+          <button type="button" class="ctrl-btn" id="sqConnect" hidden>关联 PoB2 缓存</button>
+          <small id="sqRemember" hidden>仅记住所选文件的读取授权，可随时取消关联。</small>
+          <div class="sq-label"><label class="ctrl-btn" for="sqGear">选择 JSON</label><button type="button" id="sqRemove" class="sq-link" hidden>取消关联</button></div>
+          <input type="file" id="sqGear" accept=".json" hidden>
+        </details>
         <label for="sqVariant">玩家装备对照</label>
         <select id="sqVariant">
           <option value="as-is">按原档案</option>
@@ -785,7 +789,7 @@
         </select>
         <button class="ctrl-btn" id="sqLink" type="button">联动画布</button>
         <button class="sq-link" id="sqStop" type="button" hidden>停止联动</button>
-        <button class="ctrl-btn primary-gold" id="sqRun" type="button">计算面板</button>
+        <button class="ctrl-btn primary-gold" id="sqRun" type="button">重新计算</button>
         <p id="sqStatus" role="status"></p>
         <small>联动画布会载入角色天赋。关闭窗口后可直接改点，在天赋详情查看重算结果。保留角色原武器组和珠宝，忽略画布预览效果。</small>
       </div>

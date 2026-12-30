@@ -21,6 +21,10 @@ func TestLocalSquireIdentity(t *testing.T) {
 	}
 	set(raw)
 	service := new(AppService)
+	stamp := service.SquireCacheStamp(context.Background())
+	if stamp == "" {
+		t.Fatal("missing cache stamp")
+	}
 	query := func(q string, want bool) {
 		t.Helper()
 		got, err := service.SquireEquipment(context.Background(), q)
@@ -40,4 +44,11 @@ func TestLocalSquireIdentity(t *testing.T) {
 	query(ids, false)
 	set("{}")
 	query(ids, false)
+	if service.SquireCacheStamp(context.Background()) == stamp {
+		t.Fatal("changed cache not detected")
+	}
+	t.Setenv("POE2_POB_DATA_DIR", "relative")
+	if service.SquireCacheStamp(context.Background()) != "" {
+		t.Fatal("relative paths must not be probed")
+	}
 }

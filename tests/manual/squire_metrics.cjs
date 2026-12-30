@@ -306,7 +306,6 @@ async function main() {
     await page.click('#btnSquire');
     await page.waitForSelector('#sqDialog[open]', { timeout: 10000 });
     await page.fill('#sqRaw', fixtureXml);
-    await page.click('#sqRun');
     await waitForModalCalcDone(page, DEFAULT_TIMEOUT_MS);
 
     const uiAfterRun = await readUiState(page);
@@ -562,7 +561,6 @@ async function main() {
       const expectedBEhp = await formatInBrowser(page, isolation.freshB.player?.ehp);
 
       await page.fill('#sqRaw', altBuild.xml);
-      await page.click('#sqRun');
       await waitForModalCalcDone(page, DEFAULT_TIMEOUT_MS);
       const uiB = await readUiState(page);
       assert.strictEqual(uiB.statusError, false, `Modal UI Build B failed: ${uiB.statusText}`);
@@ -571,7 +569,6 @@ async function main() {
       assert.strictEqual(uiB.panel?.metrics['玩家 EHP'], expectedBEhp, 'Modal UI Build B EHP mismatch');
 
       await page.fill('#sqRaw', fixtureXml);
-      await page.click('#sqRun');
       await waitForModalCalcDone(page, DEFAULT_TIMEOUT_MS);
       const uiABack = await readUiState(page);
       assert.strictEqual(uiABack.statusError, false, `Modal UI Build A restore failed: ${uiABack.statusText}`);
@@ -670,7 +667,7 @@ async function main() {
               await new Promise((resolve) => setTimeout(resolve, 5));
               const runBtn = document.getElementById('sqRun');
               const rendered = document.getElementById('sqPanel')?.querySelector('.sq-player');
-              if (invoked && runBtn && runBtn.textContent.trim() === '计算面板' && rendered) {
+              if (invoked && runBtn && runBtn.textContent.trim() === '重新计算' && rendered) {
                 done = true;
                 break;
               }
