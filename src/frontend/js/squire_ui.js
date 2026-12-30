@@ -4,7 +4,7 @@ const el=id=>document.getElementById(id), box=el("sqDialog"), raw=el("sqRaw"), f
  variant=el("sqVariant"), run=el("sqRun"), status=el("sqStatus"),
  pages={panel:el("sqPanel"),spirit:el("sqSpirit"),hits:el("sqHits")};
 let control, recent="", loadId=0;
-const arr=x=>Array.isArray(x)?x:[], fmt=n=>Number.isFinite(n)?n.toLocaleString("zh-CN",{maximumFractionDigits:3}):"—";
+const arr=x=>Array.isArray(x)?x:[], fmt=n=>Number.isFinite(n)?(n===0?0:n).toLocaleString("zh-CN",{maximumFractionDigits:3}):"—";
 const percent=n=>Number.isFinite(n)?(n>0?"+":"")+fmt(n)+"%":"—";
 const names={VipersBitePlayer:"毒蛇噬咬",ViperStrikePlayer:"毒蛇打擊",ShroudPlayer:"暗影斗篷",
  EnduringLegacyReservationPlayer:"傳承堅決",WarBannerReservationPlayer:"戰爭之旗",
@@ -44,10 +44,18 @@ function reset(){
  ++loadId; control?.abort();control=null;run.textContent="计算面板";run.disabled=false;
  intro();message("");tab("panel");
 }
+function playerMetrics(x){
+ const section=node("div",null,"sq-player"),player=x?.player;
+ const group=Number.isFinite(x?.main)?"#"+x.main:"—";
+ section.append(stats([["玩家主技能 DPS",fmt(player?.dps)],["玩家 EHP",fmt(player?.ehp)]]),
+  note("PoB2 主技能组 "+group+"，按当前玩家装备方案计算。侍从装备与双向增益试算单列。"));
+ return section;
+}
 function showSpirit(x){
  const p=pages.spirit,s=x.spirit,{rows,trial,alternatives}=SquireReview.ledger(x);
  const tag=g=>"#"+g+(g===x.main?" · 主":"");
  p.replaceChildren(stats([["精魂总量",fmt(s.available)],["原生保留",fmt(s.reserved)],["原生剩余",fmt(s.remaining)],["试算剩余",fmt(trial?.remaining)]]));
+ p.prepend(playerMetrics(x));
  if(x.selected!==x.weapon)p.append(note("选择武器组 "+x.selected+"，实际计算组 "+x.weapon+"。请先核对主技能的武器绑定。","sq-warn"));
  if(trial)p.append(note("傳承堅決（殞落之形赋予）整组 "+trial.native+" → "+trial.group+"，共 "+trial.count+" 旗，单旗显示约 "+trial.each+"。按额外 "+trial.delta+"% 保留效率试算，品质继承未确认。","sq-note"));
  else p.append(note("当前没有可安全复算的胸甲旗帜保留，使用原生读数。"));
@@ -61,6 +69,7 @@ function showSpirit(x){
 function showPanel(x,m){
  const p=pages.panel,a=x.actor;
  p.replaceChildren();
+ p.append(playerMetrics(x));
  if(!m?.panel){
   p.append(note(m?.reason||a?.error||a?.links?.error||(!x.index?"当前武器组未确认唯一启用的召喚侍從。":"需匹配的六件装备快照，暂不显示空装面板。"),"sq-note"));
   pages.hits.replaceChildren(note("缺少可核对的侍从面板，暂不计算战斗事件。"));
@@ -133,8 +142,8 @@ function details(x){
  const ok=showPanel(x,m);
  if(ok)showHits(m);
  const owner=m?.panel?.player||x.player;
- pages.panel.prepend(note("玩家　力量 "+fmt(x.player.Str)+"　敏捷 "+fmt(x.player.Dex)+"　智慧 "+fmt(x.player.Int)+"　魔力 "+fmt(x.player.Mana)));
- if(!ok)pages.panel.append(table(["玩家","面板"],[["生命",owner.Life],["能量护盾",owner.EnergyShield],["护甲",owner.Armour],["闪避",owner.Evasion],["火焰抗性",owner.FireResist],["冰冷抗性",owner.ColdResist],["闪电抗性",owner.LightningResist],["混沌抗性",owner.ChaosResist]].map(([label,n])=>[label,fmt(n)])));
+ pages.panel.prepend(note("玩家　力量 "+fmt(x.player?.Str)+"　敏捷 "+fmt(x.player?.Dex)+"　智慧 "+fmt(x.player?.Int)+"　魔力 "+fmt(x.player?.Mana)));
+ if(!ok)pages.panel.append(table(["玩家","面板"],[["生命",owner?.Life],["能量护盾",owner?.EnergyShield],["护甲",owner?.Armour],["闪避",owner?.Evasion],["火焰抗性",owner?.FireResist],["冰冷抗性",owner?.ColdResist],["闪电抗性",owner?.LightningResist],["混沌抗性",owner?.ChaosResist]].map(([label,n])=>[label,fmt(n)])));
  return m;
 }
 function detach(){
@@ -225,9 +234,10 @@ function startLive(initial,plan){
    const m=details(x),o=m?.panel?.player||x.player,s=m?.panel?.squire;
    const trial=SquireReview.ledger(x).trial;
    dock.replaceChildren(node("b","角色联动 · "+variant.selectedOptions[0].textContent),
-    node("span","玩家　生命 "+fmt(o.Life)+"　力量 "+fmt(x.player.Str)),
-    node("span","护盾 "+fmt(o.EnergyShield)+"　精魂"+(trial?"试算 ":" ")+fmt(trial?.remaining??x.spirit.remaining)),
-    node("span",s?"侍从　力量 "+fmt(x.actor.attributes.Str)+"　护甲 "+fmt(s.Armour):"侍从面板不可用 · 点击查看"));
+    node("span","玩家主技能 DPS "+fmt(x.player?.dps)+"　EHP "+fmt(x.player?.ehp)),
+    node("span","玩家　生命 "+fmt(o?.Life)+"　力量 "+fmt(x.player?.Str)),
+    node("span","护盾 "+fmt(o?.EnergyShield)+"　精魂"+(trial?"试算 ":" ")+fmt(trial?.remaining??x.spirit?.remaining)),
+    node("span",s?"侍从　力量 "+fmt(x.actor?.attributes?.Str)+"　护甲 "+fmt(s.Armour):"侍从面板不可用 · 点击查看"));
    dock.dataset.state="ready";
    message("已同步画布　·　等级 "+x.level+"　·　角色武器组 "+x.weapon+"　·　"+variant.selectedOptions[0].textContent);
   }
