@@ -1,8 +1,16 @@
-# PoE2 1.0 角色天赋最优路线求解器 (网页版 v23)
+# PoE2 1.0 角色天赋最优路线求解器 (网页版 v23.1.0)
 
 > 🌐 **在线网页版（浏览器即开即用，无需下载）**：https://doryani-s-institute.github.io/poe2-skilltree-solver
 
 参考 `mygo-atlas` 的三栏桌面交互逻辑与 `poe2-1.0-skilltree-bilingual` 的清爽画布渲染构建的《流放之路2》（Path of Exile 2）1.0.0c「瓦爾克拉斯征服者」（Conquerors of Wraeclast）**角色被动天赋树最优路线求解器与珠宝范围模拟器**。
+
+## 侍从与精魂
+
+在「保存」旁打开「侍从」，载入完整 PoB2 角色码或 XML。使用 Edge 或 Chrome 离线运行 PoB2 0.28.0（1_0 天赋树）。角色原文和装备快照仅在本页内存中使用，切换方案后需重新载入。角色码可查看精魂、武器组与保留假设。匹配的六件装备快照（pob-bridge.squire.v1 JSON）可解锁双向增益、移动速度和独立攻击事件试算。不要公开角色文件。
+
+按双方在增益范围内估算。移速与旗帜品质模型只经过单角色面板核对。技能开关建议仅核算预算。穿刺、流血为指定目标的逐击推演，未模拟实际 AI、减伤或总 DPS。
+
+浏览器内核随版本固定在 src/frontend/js/pob2-core.js。常规构建不需要外部依赖。维护时 tools/build_squire_web.py 从匹配的 PoB2 v1 Web SDK 与本地桥接源生成该文件，tools/squire_client.js 与 tools/squire_endpoint.lua 为嵌入入口。第三方许可包含在内核中（Path of Building Community、Lua、Wasmoon、fflate）。游戏数据归 Grinding Gear Games 所有。This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
 ## 产物入口
 
