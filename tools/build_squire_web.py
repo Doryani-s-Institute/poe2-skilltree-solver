@@ -207,6 +207,8 @@ worker=replace(worker,'finally{vm.lua_close(L)}','finally{if(query?.sq)states[qu
 core=replace(core,' host.PoB2Core=Object.freeze({',read(Path(__file__).with_name('squire_session.js')).replace('__MANIFEST__',json.dumps(dict.fromkeys(manifest,True)))+'\n host.PoB2Core=Object.freeze({squireSession,')
 core=core[:i]+json.dumps(worker,ensure_ascii=False)+core[end:idx]+json.dumps(base64.b64encode(files.getvalue()).decode())+core[last:]
 core=replace(core,'  calc:(raw,progress,signal)=>',read(Path(__file__).with_name("squire_client.js"))+'\n  calc:(raw,progress,signal)=>')
+from build_rank_web import join_ranking
+core=join_ranking(core, bridge)
 assert '</script' not in core.lower()
 output.write_bytes(core.encode())
 print('Built Squire worker',len(manifest),len(core))
