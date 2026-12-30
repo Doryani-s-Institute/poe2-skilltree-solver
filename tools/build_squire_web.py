@@ -34,7 +34,36 @@ with zipfile.ZipFile(io.BytesIO(base64.b64decode(payload))) as inp, zipfile.ZipF
             if name=='Modules/CalcPerform.lua':
                 step='doActorAttribsConditions(env, env.minion)'
                 dataOverlay=replace(dataOverlay.decode(),step,step+'\n\t\tif env.webRequirementProbe then return end').encode()
+            if name=='Modules/CalcSetup.lua':
+                # MAIN still performs the full calculation; skip PoB tooltip text.
+                dataOverlay=replace(dataOverlay.decode(),'env.buildBreakdown = mode == "MAIN" or mode == "CALCS"','env.buildBreakdown = mode == "CALCS"').encode()
             put("squire/"+name,dataOverlay)
+        # Only memoize pure functions. Both caches belong to one webSquire
+        # call, including its requirement, skill and presence passes.
+        if name=='Data/Global.lua':
+            marker='function MatchKeywordFlags(keywordFlags, modKeywordFlags)'
+            data=replace(data.decode(),marker,'''local matchFlags
+function MatchKeywordFlags(keywords, flags)
+    if not WEB_PANEL_CACHE then return matchFlags(keywords, flags) end
+    local rows=WEB_PANEL_CACHE.matches
+    local row=rows[keywords]
+    if not row then row={};rows[keywords]=row end
+    local result=row[flags]
+    if result==nil then
+        result=matchFlags(keywords,flags)
+        row[flags]=result
+    end
+    return result
+end
+matchFlags=function(keywordFlags, modKeywordFlags)''').encode()
+        if name=='Modules/Common.lua':
+            marker='function getHashFromString(string)'
+            data=replace(data.decode(),marker,marker+'''
+    if WEB_PANEL_CACHE then
+        local hashes=WEB_PANEL_CACHE.hashes
+        if not hashes[string] then hashes[string]=common.sha1(string) end
+        return hashes[string]
+    end''').encode()
         if name=='Classes/PassiveSpec.lua':
             # Allocation dependencies still run. Only skip routes to unallocated
             # nodes used by the PoB editor, never used by this panel.
@@ -102,7 +131,21 @@ with zipfile.ZipFile(io.BytesIO(base64.b64decode(payload))) as inp, zipfile.ZipF
             host=replace(host,'  if WEB_RANK then','  if WEB_SQUIRE then return webSquire(xml) end\n  if WEB_RANK then')
             host=replace(host,'  local original, used = loadfile, {}','  local used=WEB_OVERLAYS or {}\n  if not WEB_OVERLAYS then\n  local original=loadfile')
             host=replace(host,'  local build,err = bootstrap_build(xml)','  WEB_OVERLAYS=used\n  end\n  local build,err = bootstrap_build(xml)')
-            host=replace(host,'  if WEB_SQUIRE then return webSquire(xml) end','  if WEB_SQUIRE then WEB_AGAIN=browser_calc; return webSquire(xml) end')
+            host=replace(host,'  if WEB_SQUIRE then return webSquire(xml) end','''  if WEB_SQUIRE then
+    WEB_AGAIN=browser_calc
+    local previous=WEB_PANEL_CACHE
+    WEB_PANEL_CACHE={matches={},hashes={}}
+    local ok,result=pcall(webSquire,xml)
+    WEB_PANEL_CACHE=previous
+    if not ok then error(result,0) end
+    -- Keep the standard collector. The worker can advance it while idle.
+    if not WEB_SWEEP then
+      function WEB_SWEEP()
+        return collectgarbage("step", 512)
+      end
+    end
+    return result
+  end''')
             data=host.encode()
         if name.endswith('.zip'):out.writestr(zipfile.ZipInfo(name),data)
         else:put(name,data)
@@ -120,7 +163,8 @@ worker=replace(worker,'  if(data.query) {','''  if(data.query?.sq) {
   }
   if(data.query) {'''.replace('__MANIFEST__',json.dumps(dict.fromkeys(manifest,True))))
 # Keep WASM files and loaded Lua modules while the character's panel is active.
-worker=replace(worker,'  self.WEB_WASM=binary(data.wasm);','''  if(!self.ready){
+worker=replace(worker,'  self.WEB_WASM=binary(data.wasm);','''  clearTimeout(self.sweep);
+  if(!self.ready){
   self.WEB_WASM=binary(data.wasm);''')
 worker=replace(worker,'  const out=await runPoB(vm,factory,files,data.xml,data.query,progress);','''  self.ready={vm,factory,files};
   }
@@ -134,7 +178,21 @@ worker=replace(worker,' const L=vm.luaL_newstate();',''' const states=self.luaSt
    vm.lua_settop(old,0);
    vm.lua_getglobal(old,"WEB_AGAIN");
    if(vm.lua_pcallk(old,0,1,0,0,null))throw Error(vm.lua_tolstring(old,-1,null));
-   return JSON.parse(vm.lua_tolstring(old,-1,null));
+   const value=JSON.parse(vm.lua_tolstring(old,-1,null));
+   // Give Lua a small amount of collection work after returning the
+   // actor result. A queued request cancels the timer on message entry.
+   if (query.sq===2) {
+    self.sweep=setTimeout(()=>{
+     const end=performance.now()+45;
+     do {
+      vm.lua_settop(old,0);
+      vm.lua_getglobal(old,"WEB_SWEEP");
+      if(vm.lua_pcallk(old,0,1,0,0,null)||vm.lua_toboolean(old,-1))break;
+     }while(performance.now()<end);
+     vm.lua_settop(old,0);
+    },0);
+   }
+   return value;
  }
  const L=vm.luaL_newstate();''')
 worker=replace(worker,'finally{vm.lua_close(L)}','finally{if(query?.sq)states[query.sq]=L;else vm.lua_close(L)}')
