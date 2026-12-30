@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PoE2 1.0 角色天赋最优路线求解器 v29</title>
+  <title>PoE2 1.0 角色天赋最优路线求解器 v30</title>
   <link rel="icon" href="data:,">
   <script>
     (function () {
@@ -745,7 +745,7 @@
         <div class="settings-group">
           <div class="settings-group-title" id="lblSetAbout">关于与 1.0 数据校验</div>
           <div class="about-box">
-            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v29.0.0</span></div>
+            <div><b id="lblAboutAppName">PoE2 1.0 角色天赋最优路线求解器</b> <span class="muted-small">v30.0.0</span></div>
             <div class="muted-small" id="lblAboutDesc">基于流放之路2 1.0.0c（瓦爾克拉斯征服者 / Conquerors of Wraeclast）正式版最新角色天赋数据构建：主树 4,476 节点、连通珠宝孔 60 个（S01–S60）、基石天赋 38 个、已按 1.0.0c 补丁移除宏偉巨劍（#58815⇄#37084）跳点漏洞连线、完整支持全图合法跳点机制（虛實交織 805 中圈、道路探求者 / 人格分裂跨职业第二起点、從無到有、受控的蛻變 8 环）、条件与隐藏天赋全量收录、可涂油核心天赋 960 个、已开放升华岛 27 座；范围珠宝半径已按 1.0 补丁全局 -30% 与 PoB2 世界坐标 ×1.2 精确校准。</div>
             <div class="muted-small">军团珠宝使用社区公开算法，依据 PoB2 #3194 交叉验证。游戏数据归 Grinding Gear Games 所有。本工具与 Grinding Gear Games 无关联，未经其背书。</div>
             <div class="about-actions">
@@ -772,7 +772,8 @@
         <div class="sq-label"><label class="ctrl-btn" for="sqXML">选择 XML</label><span id="sqRoleName">未选文件</span></div>
         <input type="file" id="sqXML" accept=".xml,.txt" hidden>
         <div class="sq-label"><label for="sqGear">侍从装备快照</label><button type="button" id="sqRemove" class="sq-link">移除</button></div>
-        <div class="sq-label"><label class="ctrl-btn" for="sqGear">选择 JSON</label><span id="sqGearName">可选</span></div>
+        <div class="sq-label"><label class="ctrl-btn" for="sqGear">选择 JSON</label><span id="sqGearName">自动匹配</span></div>
+        <button type="button" class="sq-link" id="sqConnect" hidden>关联 PoB2 缓存</button>
         <input type="file" id="sqGear" accept=".json" hidden>
         <label for="sqVariant">玩家装备对照</label>
         <select id="sqVariant">
@@ -791,10 +792,12 @@
       <div class="sq-main">
         <nav aria-label="侍从诊断">
           <button data-sq="panel" aria-pressed="true">玩家与侍从</button>
+          <button data-sq="damage" aria-pressed="false">侍从伤害</button>
           <button data-sq="spirit" aria-pressed="false">精魂与开关</button>
           <button data-sq="hits" aria-pressed="false">穿刺与流血</button>
         </nav>
         <section id="sqPanel"></section>
+        <section id="sqDamagePanel" hidden></section>
         <section id="sqSpirit" hidden></section>
         <section id="sqHits" hidden></section>
       </div>
@@ -814,6 +817,8 @@
   <script src="js/squire_cache.js"></script>
   <script src="js/squire_live.js"></script>
   <script src="js/squire_tree.js"></script>
+  <script src="js/squire_gear.js"></script>
+  <script src="js/squire_dps.js"></script>
   <script src="js/squire_ui.js"></script>
   <script src="js/jewel_search.js"></script>
   <script src="js/jewel_rank_ui.js"></script>

@@ -41,6 +41,20 @@ with zipfile.ZipFile(io.BytesIO(base64.b64decode(payload))) as inp, zipfile.ZipF
                 dataOverlay=patch_setup(dataOverlay.decode()).encode()
                 # MAIN still performs the full calculation; skip PoB tooltip text.
                 dataOverlay=replace(dataOverlay.decode(),'env.buildBreakdown = mode == "MAIN" or mode == "CALCS"','env.buildBreakdown = mode == "CALCS"').encode()
+            if name=='Modules/CalcOffence.lua':
+                # Keep the original cooldown-limited speed for sustained PoB DPS.
+                # Expose the action budget separately so other skills can fill waits.
+                speed='output.Speed = m_min(output.Speed, 1 / output.Cooldown * output.Repeats)'
+                off=replace(dataOverlay.decode(),speed,'output.BeforeCooldown = output.Speed\n\t\t\t\t\t'+speed)
+                combine='combineStat("Speed", "HARMONICMEAN")'
+                off=replace(off,combine,combine+"""
+        if output.MainHand.BeforeCooldown and output.OffHand.BeforeCooldown then
+            combineStat("BeforeCooldown", "HARMONICMEAN")
+        else
+            combineStat("BeforeCooldown", "OR")
+        end""")
+                useOff='output.Speed = output.OffHand.Speed'
+                dataOverlay=replace(off,useOff,useOff+'\n\t\t\toutput.BeforeCooldown = output.OffHand.BeforeCooldown').encode()
             put("squire/"+name,dataOverlay)
         if name=='Modules/CalcSetup.lua':
             data=patch_setup(data.decode()).encode()
@@ -106,6 +120,9 @@ matchFlags=function(keywordFlags, modKeywordFlags)''').encode()
             host=replace(host,'  mainObject.main:SetMode("BUILD", false, "RouteA_Calc", xmlText)',
                 '  WEB_BOOTED=true\n  end\n  mainObject.main:SetMode("BUILD", false, "RouteA_Calc", xmlText)')
             parts=[read(bridge/('pob_'+k+'.lua')) for k in ('coverage','resources','activity','squire_links','squire_actor')]
+            # Export the final (presence-enabled) actor's own PoB offense.
+            parts[-2]=replace(parts[-2],"      links.skills[i]={id=sk.activeEffect.grantedEffect.id,before=reference[i],average_damage=actor.output.AverageDamage,",
+              read(Path(__file__).with_name("squire_offense.lua")).rstrip())
             parts[-1]=parts[-1].replace('package.loaders','package.searchers')
             # Only item removal probes stop after deriving the attributes.
             # Every displayed actor and attack uses a complete MAIN perform pass.
@@ -162,7 +179,7 @@ worker=replace(worker,' if(query){\n  vm.lua_pushboolean',' if(query?.sq){vm.lua
 worker=replace(worker,'  if(data.query) {','''  if(data.query?.sq) {
    if(data.query.slots && out.index && out.level===data.query.level && out.weapon===out.selected){
     progress("正在独立计算侍从装备、旗帜和双向增益…");
-    const extra={sq:2,slots:data.query.slots,weapon:out.weapon,index:out.index,level:out.level,
+    const extra={sq:2,slots:data.query.slots,xml_set:data.query.xml_set,weapon:out.weapon,index:out.index,level:out.level,
      links:{presence:"both",legacy_panel:true},root:"/squire",files:__MANIFEST__};
     try {out.actor=await runPoB(vm,factory,{},data.xml,extra,progress)}
     catch(e){out.actor={ok:false,error:String(e.message).slice(0,300)}}

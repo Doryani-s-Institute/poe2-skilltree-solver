@@ -2,11 +2,13 @@
 "use strict";
 const el=id=>document.getElementById(id), box=el("sqDialog"), raw=el("sqRaw"), file=el("sqGear"),
  variant=el("sqVariant"), run=el("sqRun"), status=el("sqStatus"),
- pages={panel:el("sqPanel"),spirit:el("sqSpirit"),hits:el("sqHits")};
+ pages={panel:el("sqPanel"),damage:el("sqDamagePanel"),spirit:el("sqSpirit"),hits:el("sqHits")};
 let control, recent="", loadId=0;
 const arr=x=>Array.isArray(x)?x:[], fmt=n=>Number.isFinite(n)?(n===0?0:n).toLocaleString("zh-CN",{maximumFractionDigits:3}):"—";
 const percent=n=>Number.isFinite(n)?(n>0?"+":"")+fmt(n)+"%":"—";
-const names={VipersBitePlayer:"毒蛇噬咬",ViperStrikePlayer:"毒蛇打擊",ShroudPlayer:"暗影斗篷",
+const names={VipersBitePlayer:"毒蛇噬咬",ViperStrikePlayer:"毒蛇打击",
+ ShadowExtractionPlayer:"潜影撤离",ShadowAssaultPlayer:"潜影突袭",AncestralCryPlayer:"先祖战吼",
+ ShadowExtractionBackstabPlayer:"潜影撤离 · 背刺",ShadowAssaultShadeStabPlayer:"潜影突袭 · 影刺",ShroudPlayer:"暗影斗篷",
  EnduringLegacyReservationPlayer:"傳承堅決",WarBannerReservationPlayer:"戰爭之旗",
  DreadBannerReservationPlayer:"恐懼之旗",DefianceBannerReservationPlayer:"反抗之旗",BlinkReservationPlayer:"閃現",
  MagmaBarrierPlayer:"熔岩屏障",TimeOfNeedPlayer:"緊急時刻",BlasphemyPlayer:"瀆神",
@@ -29,13 +31,95 @@ function tab(key){
  for(const b of box.querySelectorAll("[data-sq]"))b.setAttribute("aria-pressed",String(b.dataset.sq===key));
  box.querySelector(".sq-main").scrollTop=0;
 }
+let counts=new Map(),rotationSource="";
+function showDamage(x,m){
+ const p=pages.damage;
+ p.replaceChildren();
+ if(!m?.panel){
+  p.append(note(pages.panel.querySelector(".sq-note")?.textContent||"请先载入带侍从的角色。","sq-note"));
+  return;
+ }
+ const rows=SquireDPS.describe(x.actor,m);
+ if(!rows.length){p.append(note("召唤侍从组中没有可计算的技能。","sq-note"));return}
+ const name=r=>names[r.id]||r.name||r.id;
+ const summary=node("div"),controls=node("div",null,"sq-choices"),hint=note("","sq-note");
+ const inputs=[],totals=[],shares=[];
+ const overview=node("button",null,"sq-overview");
+ overview.type="button";overview.onclick=()=>tab("damage");
+ pages.panel.querySelector(".sq-player").after(overview);
+ const list=table(["技能","平均伤害","次数 / 秒","命中 DPS","持续 DPS","单技能 DPS","循环次数","时间占比"],[]);
+ const t=list.querySelector("table");
+ function refresh(){
+  const weights=inputs.map(v=>v.valueAsNumber);
+  const result=SquireDPS.rotation(rows,weights);
+  const label="侍从总 DPS（估算）  "+fmt(result.dps)+(m.unknown.length?" · 词缀不全":"");
+  const active=rows.filter((r,i)=>result.shares[i]>0);
+  const title=active.length===1?"单技能 · "+name(active[0]):active.length?(counts.size?"自定义循环":"自动循环"):"请为至少一招填写次数";
+  summary.replaceChildren(stats([["侍从总 DPS（估算）",fmt(result.dps)],["命中 DPS",fmt(result.hit)],["持续 DPS",fmt(result.dot)],["每秒动作",fmt(result.rate)]]));
+  overview.replaceChildren(node("b",label),node("span",title+"　查看侍从伤害 ›"));
+  const dockLine=el("sqDockDamage");
+  if(dockLine)dockLine.textContent=label;
+  rows.forEach((r,i)=>{
+   shares[i].textContent=r.ready?fmt(result.shares[i]*100)+"%":"—";
+   totals[i].classList.toggle("sq-used",result.shares[i]>0);
+  });
+  hint.textContent=title+(result.seconds?" · 每轮 "+fmt(result.seconds)+" 秒，等待 "+fmt(result.wait)+" 秒。":"。")+
+   (!counts.size?"普通技能等次数轮用，冷却技能每轮一次。":"修改次数可调整循环，填 0 排除该招。");
+ }
+ function preset(i){
+  counts.clear();
+  rows.forEach((r,j)=>{
+   const value=Number(r.ready&&(i===-1||i===j));
+   counts.set(r.key,value);inputs[j].value=value;
+  });
+  refresh();
+ }
+ const more=[];
+ const defaults=SquireDPS.automatic(rows);
+ rows.forEach((r,i)=>{
+  const tr=t.insertRow(),field=node("input");
+  const cell=text=>{const c=tr.insertCell();c.textContent=text;return c};
+  const title=name(r)+" · "+r.level+" 级";
+  cell(title).append(node("small",r.reason||(r.attack?"攻击":r.spell?"施法":"动作")+(r.cooldown>0?" · 冷却 "+fmt(r.cooldown)+" 秒":"" )));
+  for(const value of [r.average_damage,r.rate,r.hit_dps,r.dot_dps,r.dps])cell(r.ready?fmt(value):"—");
+  field.type="number";field.min="0";field.max="999";field.step="1";field.disabled=!r.ready;
+  field.setAttribute("aria-label",title+"循环次数");
+  field.onchange=()=>{if(!field.value)field.value=0};
+  field.value=r.ready?(counts.get(r.key)??(counts.size?0:defaults[i])):0;
+  field.oninput=()=>{
+   const n=Math.max(0,Math.min(999,Math.floor(field.valueAsNumber||0)));
+   if(field.value!=="")field.value=n;
+   rows.forEach((row,j)=>counts.set(row.key,inputs[j].valueAsNumber||0));
+   refresh();
+  };
+  inputs.push(field);cell("").append(field);shares.push(cell(""));totals.push(tr);
+  if(r.ready){
+   const only=node("button","只用"+name(r),"ctrl-btn");
+   only.onclick=()=>preset(i);controls.append(only);
+   const pct=n=>Number.isFinite(n)?fmt(n)+"%":"—";
+   more.push([name(r),pct(r.hit_chance),pct(r.crit),fmt(r.hands?.MainHand?.average),fmt(r.hands?.OffHand?.average),fmt(r.action_rate??r.rate),fmt(r.hit_rate??r.rate)]);
+  }
+ });
+ const auto=node("button","自动循环","ctrl-btn primary-gold");
+ auto.onclick=()=>{counts.clear();inputs.forEach((v,i)=>v.value=defaults[i]);refresh()};
+ controls.prepend(auto);
+ const equal=node("button","各用一次","ctrl-btn");equal.onclick=()=>preset(-1);controls.append(equal);
+ const details=node("details");
+ details.append(node("summary","攻速、命中率、暴击与双手平均伤害"),table(["技能","命中率","暴击率","主手","副手","攻速 / 施速","命中频率"],more));
+ p.append(summary,list,controls,hint,details,
+  note("按双方在增益范围内估算。次数 / 秒已计入冷却，平均伤害已计入命中率，单技能 DPS 包含内核计算的命中与持续伤害。循环允许穿插冷却，持续伤害按动作时间加权。未模拟侍从 AI、跨技能异常叠层和额外穿刺拔出。"),
+  note(x.equipmentNote||"使用手动载入的侍从装备。"));
+ refresh();
+ return overview.querySelector("b").textContent;
+}
 function intro(){
  const div=node("div",null,"sq-intro");
- div.append(node("h3","先核对精魂，再看侍从装备"),
+ div.append(node("h3","导入角色后自动匹配侍从装备"),
   note("载入完整角色即可查看 PoB 扣费、武器组和保留差额。"),
-  note("需要侍从面板时，再选择与角色配套的六件装备 JSON 快照。只含天赋的方案没有这些数据。","sq-note"),
+  note("优先使用角色绑定的侍从装备组，其次读取本机 PoB2 缓存。也可手动选择配套 JSON。","sq-note"),
   note("可在左侧切换玩家装备，分别比较卸鞋、卸甲和只关三旗的结果。"));
  pages.panel.replaceChildren(div);
+ pages.damage.replaceChildren(note("导入完整角色后查看侍从各技能伤害与循环。"));
  pages.spirit.replaceChildren(note("载入角色后，可查看各组精魂保留和模拟关闭方案。"));
  pages.hits.replaceChildren(note("请先载入角色和侍从装备。独立攻击事件需要明确使用手、物理伤害和目标状态。"));
 }
@@ -70,8 +154,9 @@ function showPanel(x,m){
  const p=pages.panel,a=x.actor;
  p.replaceChildren();
  p.append(playerMetrics(x));
+ if(x.equipmentNote&&m?.panel)p.append(note(x.equipmentNote,"sq-note"));
  if(!m?.panel){
-  p.append(note(m?.reason||a?.error||a?.links?.error||(!x.index?"当前武器组未确认唯一启用的召喚侍從。":"需匹配的六件装备快照，暂不显示空装面板。"),"sq-note"));
+  p.append(note(m?.reason||a?.error||a?.links?.error||(!x.index?"当前武器组未确认唯一启用的召喚侍從。":x.weapon!==x.selected?"主技能与当前武器组不一致。":x.equipmentNote||"未匹配到侍从装备，请核对 PoB2 缓存。"),"sq-note"));
   pages.hits.replaceChildren(note("缺少可核对的侍从面板，暂不计算战斗事件。"));
   return false;
  }
@@ -126,7 +211,7 @@ function showHits(m){
  undo.onclick=()=>{events.pop();render(events.length?SquireCombat.resolve(m,events).steps:[])};
  clear.onclick=()=>{events.length=0;render([])};render([]);
  p.append(note("只添加同一非玩家目标上的独立攻击。不要把双手同击拆开。假设没有其他穿刺来源，事件间效果不过期。","sq-note"),form,checks,buttons,err,out,
-   note("按武器词缀和输入的目标状态逐击试算。流血基准 8 秒，仅取最强一份。移动或加剧最多翻倍。未模拟 AI、实际减伤或总 DPS。"));
+   note("按武器词缀和输入的目标状态逐击试算。流血基准 8 秒，仅取最强一份。移动或加剧最多翻倍。该序列独立试算，不计入侍从总 DPS。"));
 }
 // Bind only a full, explicitly imported role to this canvas, never a saved
 // tree of the same name. The dock survives closing the modal.
@@ -140,11 +225,17 @@ function details(x){
  const m=SquireReview.prepare(x);
  showSpirit(x);
  const ok=showPanel(x,m);
- if(ok)showHits(m);
+ if(rotationSource!==raw.value){counts.clear();rotationSource=raw.value}
+ const label=showDamage(x,m);
+ if(ok&&m.unknown.length){
+  const warning="以下词缀未完整识别，面板仅供估算，穿刺与流血试算已暂停。"+m.unknown.map(t=>(hand[t.slot]||t.slot)+" · "+t.text).join("、");
+  for(const page of [pages.panel,pages.damage])page.prepend(note(warning,"sq-warn"));
+  pages.hits.replaceChildren(note(warning,"sq-note"));
+ }else if(ok)showHits(m);
  const owner=m?.panel?.player||x.player;
  pages.panel.prepend(note("玩家　力量 "+fmt(x.player?.Str)+"　敏捷 "+fmt(x.player?.Dex)+"　智慧 "+fmt(x.player?.Int)+"　魔力 "+fmt(x.player?.Mana)));
  if(!ok)pages.panel.append(table(["玩家","面板"],[["生命",owner?.Life],["能量护盾",owner?.EnergyShield],["护甲",owner?.Armour],["闪避",owner?.Evasion],["火焰抗性",owner?.FireResist],["冰冷抗性",owner?.ColdResist],["闪电抗性",owner?.LightningResist],["混沌抗性",owner?.ChaosResist]].map(([label,n])=>[label,fmt(n)])));
- return m;
+ return {...m,label};
 }
 function detach(){
  el("sqRecent").disabled=!recent;
@@ -160,8 +251,9 @@ function detach(){
  run.textContent="计算面板";
 }
 function unbind(){
+ counts.clear();rotationSource="";
  detach();recent="";file.value="";raw.value="";variant.value="as-is";
- el("sqRoleName").textContent="未选文件";el("sqGearName").textContent="可选";
+ el("sqRoleName").textContent="未选文件";el("sqGearName").textContent="自动匹配";
  reset();
 }
 function change(plan,immediate=false){
@@ -181,7 +273,7 @@ function startLive(initial,plan){
  if(!supported()){message("当前版本缺少联动内核，请更新完整网页。",true);return}
  const source=raw.value,mode=variant.value,f=file.files[0];
  el("sqRecent").disabled=true;
- const session=PoB2Core.squireSession();
+ const session=PoB2Core.squireSession(),equipment={};
  // A binding fixes the original XML, item snapshot, variant and engine.
  const cache=SquireCache.create(6),lifetime=new AbortController();
  let tail=Promise.resolve();
@@ -193,7 +285,7 @@ function startLive(initial,plan){
    lifetime.signal.throwIfAborted();
    const timeout=AbortSignal.timeout(150000);
    try{
-    return await PoB2Core.squire(source,gear,null,AbortSignal.any([lifetime.signal,timeout]),mode,{initial,current,session});
+    return await PoB2Core.squire(source,gear,null,AbortSignal.any([lifetime.signal,timeout]),mode,{initial,current,session,equipment});
    }catch(e){if(timeout.aborted)throw Error("联动计算超时，请重试。");throw e}
   }
  const scheduler=SquireLive.create({
@@ -238,6 +330,7 @@ function startLive(initial,plan){
     node("span","玩家　生命 "+fmt(o?.Life)+"　力量 "+fmt(x.player?.Str)),
     node("span","护盾 "+fmt(o?.EnergyShield)+"　精魂"+(trial?"试算 ":" ")+fmt(trial?.remaining??x.spirit?.remaining)),
     node("span",s?"侍从　力量 "+fmt(x.actor?.attributes?.Str)+"　护甲 "+fmt(s.Armour):"侍从面板不可用 · 点击查看"));
+   if(m.label){const line=node("b",m.label);line.id="sqDockDamage";dock.append(line)}
    dock.dataset.state="ready";
    message("已同步画布　·　等级 "+x.level+"　·　角色武器组 "+x.weapon+"　·　"+variant.selectedOptions[0].textContent);
   }
@@ -308,12 +401,12 @@ box.querySelectorAll("[data-sq]").forEach(b=>b.onclick=()=>tab(b.dataset.sq));
 el("btnSquire").onclick=()=>{
  const now=window.squireImportedBuild?.()||"";
  el("sqRecent").disabled=!now || !!binding;
- if(recent!==now){raw.value=now;recent=now;file.value="";el("sqRoleName").textContent=now?"当前导入角色":"未选文件";el("sqGearName").textContent="可选";reset()}
+ if(recent!==now){raw.value=now;recent=now;file.value="";el("sqRoleName").textContent=now?"当前导入角色":"未选文件";el("sqGearName").textContent="自动匹配";reset()}
  box.showModal();
 };
 function replaceSource(){
  detach();reset();
- file.value="";el("sqGearName").textContent="可选";
+ file.value="";el("sqGearName").textContent="自动匹配";
  el("sqRoleName").textContent="未选文件";
 }
 el("sqRecent").onclick=()=>{replaceSource();raw.value=recent;el("sqRoleName").textContent="当前导入角色";reset()};
@@ -323,10 +416,19 @@ el("sqXML").onchange=async function(){
  catch(e){if(id===loadId)message(e.message,true)}
 };
 raw.oninput=()=>{replaceSource();el("sqRoleName").textContent="手动输入"};
-file.onchange=()=>{if(binding)restart();else reset();el("sqGearName").textContent=file.files[0]?.name||"可选"};
-el("sqRemove").onclick=()=>{file.value="";file.onchange()};
+file.onchange=()=>{if(binding)restart();else reset();el("sqGearName").textContent=file.files[0]?.name||"自动匹配"};
+el("sqRemove").onclick=()=>{SquireGear.clear();file.value="";file.onchange()};
 variant.onchange=()=>binding?restart():reset();run.onclick=calculate;
-el("sqClear").onclick=()=>{detach();raw.value="";file.value="";variant.value="as-is";file.onchange();el("sqRoleName").textContent="未选文件"};
+const connect=el("sqConnect");
+connect.hidden=!window.showOpenFilePicker;
+connect.onclick=async()=>{
+ try{
+  await SquireGear.connect();file.value="";
+  el("sqGearName").textContent="PoB2 缓存";
+  if(binding)restart();else if(raw.value.trim()&&!control)calculate();
+ }catch(e){if(e.name!=="AbortError")message(e.message,true)}
+};
+el("sqClear").onclick=()=>{SquireGear.clear();counts.clear();rotationSource="";detach();raw.value="";file.value="";variant.value="as-is";file.onchange();el("sqRoleName").textContent="未选文件"};
 el("sqClose").onclick=()=>box.close();
 box.onclose=()=>{if(control)reset();else if(link.disabled)++loadId};
 box.addEventListener("keydown",e=>e.stopPropagation());

@@ -55,7 +55,7 @@ function squireSession(){
  async function submit(xml,query,progress,signal){
   const id=++revision;
   if(!actor||!query.slots)return main.submit(xml,query,progress,signal);
-  const compute=ctx=>actor.submit(xml,{sq:2,slots:query.slots,...ctx,links:{presence:"both",legacy_panel:true},
+  const compute=ctx=>actor.submit(xml,{sq:2,slots:query.slots,xml_set:query.xml_set,...ctx,links:{presence:"both",legacy_panel:true},
     root:"/squire",files:__MANIFEST__},null,signal).catch(e=>{
       signal?.throwIfAborted();
       return {ok:false,error:String(e.message).slice(0,300)};
