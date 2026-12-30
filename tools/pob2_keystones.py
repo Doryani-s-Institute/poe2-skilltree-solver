@@ -170,6 +170,21 @@ def patch_setup(source: str) -> str:
             else
                 modDB:ScaleAddMod(modCopy, amuletEffectMod)
             end''')
+    # ModParser creates a Have... flag alongside a Keystone LIST for items.
+    # PassiveTree only creates the LIST. Match ModParser's spelling (including
+    # "of", "the" and apostrophes) after the active tree and gear have merged.
+    # Never infer presence from an item string, radius text or inactive set.
+    tree_merge = "env.modDB:AddList(calcs.buildModListForNodeList(env, env.allocNodes, true))"
+    once(tree_merge, tree_merge + """
+    for _, entry in ipairs(env.modDB:Tabulate("LIST", nil, "Keystone")) do
+        local name, source = entry.value, entry.mod.source
+        if source and source:match("^Tree%d+$") and isValueInArray(env.data.keystones, name) then
+            local flag = "Condition:Have" .. name:gsub(" %l", string.upper):gsub(" ", "")
+            if not env.modDB:Flag(nil, flag) then
+                env.modDB:NewMod(flag, "FLAG", true, source)
+            end
+        end
+    end""")
     return _weapon_keystones(source)
 
 
