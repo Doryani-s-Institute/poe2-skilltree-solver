@@ -22,11 +22,17 @@ const {pathToFileURL}=require("node:url");
    const spec=SquireTree.specOf(doc);
    let rejected=false;
    try{SquireTree.apply(xml,initial,{...next,classId:4})}catch{rejected=true}
-   return {same:same===xml,others:doc.querySelector("Spec").getAttribute("nodes"),nodes:spec.getAttribute("nodes").split(",").sort(),
+   const collision=SquireTree.capture({...plan,weaponSets:{1:["11"],3:["11"]}});
+   let conflict=false;
+   try{SquireTree.apply(xml,initial,collision)}catch{conflict=true}
+   const special=xml.replace('dexNodes=""/>','dexNodes=""><other id="10" dn="Other"/></AttributeOverride>');
+   const custom=SquireTree.readChoices(SquireTree.specOf(new DOMParser().parseFromString(special,"application/xml")));
+   const restored=SquireTree.apply(special,{...initial,choices:custom},initial);
+   return {conflict,explicit:custom[10]==="other"&&!restored.includes("<other "),same:same===xml,others:doc.querySelector("Spec").getAttribute("nodes"),nodes:spec.getAttribute("nodes").split(",").sort(),
     ws:[1,2,3].map(k=>spec.querySelector("WeaponSet"+k)?.getAttribute("nodes")||""),
     old:spec.hasAttribute("weaponSet1"),choices:SquireTree.readChoices(spec),item:spec.querySelector("Socket").getAttribute("itemId"),rejected};
   });
-  assert.deepEqual(result,{same:true,others:"777",nodes:["10","11","13","14","15","98"],ws:["","11","15"],old:false,choices:{10:"dex",13:"45",98:"int"},item:"6",rejected:true});
+  assert.deepEqual(result,{conflict:true,explicit:true,same:true,others:"777",nodes:["10","11","13","14","15","98"],ws:["","11","15"],old:false,choices:{10:"dex",13:"45",98:"int"},item:"6",rejected:true});
   assert.deepEqual(errors,[]);
   console.log("PASS Squire tree projection and original role isolation");
  }finally{await browser.close()}

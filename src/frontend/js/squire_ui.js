@@ -161,8 +161,12 @@ function change(plan,immediate=false){
  binding.key=key;
  binding.scheduler.update(key,current,immediate);
 }
+function supported(){
+ return typeof window.PoB2Core?.squireSession==="function" && typeof window.PoB2Core.squire==="function";
+}
 function startLive(initial,plan){
  detach();reset();
+ if(!supported()){message("当前版本缺少联动内核，请更新完整网页。",true);return}
  const source=raw.value,mode=variant.value,f=file.files[0];
  el("sqRecent").disabled=true;
  const session=PoB2Core.squireSession();
@@ -222,6 +226,7 @@ window.squirePanels={unbind,attach,change};
 dock.onclick=()=>el("btnSquire").click();
 stop.onclick=()=>{detach();reset();el("sqRecent").disabled=!recent;message("已停止联动。")};
 link.onclick=async()=>{
+ if(!supported()){message("当前版本缺少联动内核，请更新完整网页。",true);return}
  const source=raw.value;
  if(source.length>10000000||/<!DOCTYPE|<!ENTITY/.test(source)){message("不支持此角色输入。",true);return}
  if(!source.trim()){message("请先载入完整 PoB2 角色。",true);return}
@@ -272,13 +277,18 @@ el("btnSquire").onclick=()=>{
  if(recent!==now){raw.value=now;recent=now;file.value="";el("sqRoleName").textContent=now?"当前导入角色":"未选文件";el("sqGearName").textContent="可选";reset()}
  box.showModal();
 };
-el("sqRecent").onclick=()=>{raw.value=recent;el("sqRoleName").textContent="当前导入角色";reset()};
+function replaceSource(){
+ detach();reset();
+ file.value="";el("sqGearName").textContent="可选";
+ el("sqRoleName").textContent="未选文件";
+}
+el("sqRecent").onclick=()=>{replaceSource();raw.value=recent;el("sqRoleName").textContent="当前导入角色";reset()};
 el("sqXML").onchange=async function(){
- const f=this.files[0];if(!f)return;detach();reset();const id=loadId;raw.value="";this.value="";
+ const f=this.files[0];if(!f)return;replaceSource();const id=loadId;raw.value="";this.value="";
  try{if(f.size>10000000)throw Error("角色文件过大。");const text=await f.text();if(id===loadId){raw.value=text;el("sqRoleName").textContent=f.name}}
  catch(e){if(id===loadId)message(e.message,true)}
 };
-raw.oninput=()=>{detach();reset();el("sqRoleName").textContent="手动输入"};
+raw.oninput=()=>{replaceSource();el("sqRoleName").textContent="手动输入"};
 file.onchange=()=>{if(binding)restart();else reset();el("sqGearName").textContent=file.files[0]?.name||"可选"};
 el("sqRemove").onclick=()=>{file.value="";file.onchange()};
 variant.onchange=()=>binding?restart():reset();run.onclick=calculate;

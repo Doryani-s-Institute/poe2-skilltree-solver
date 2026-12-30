@@ -8,13 +8,15 @@ const csv=s=>(s||"").split(",").filter(Boolean);
 function capture(plan){
  const nodes={},choices={};
  for(const id of [...plan.allocated,...plan.ascAllocated])nodes[id]="0";
- for(const k of sets)for(const id of plan.weaponSets[k]||[])nodes[id]=k;
+ for(const k of sets)for(const id of plan.weaponSets[k]||[]){
+   nodes[id]=nodes[id]&&nodes[id]!=="0"?nodes[id]+","+k:k;
+ }
  for(const id of Object.keys(nodes))if(plan.choices[id])choices[id]=String(plan.choices[id]);
  return {classId:plan.classId,ascId:plan.ascId,nodes,choices};
 }
 function specOf(doc){
  const tree=doc.querySelector("PathOfBuilding2 > Tree");
- const spec=tree?.querySelectorAll(":scope > Spec")[Number(tree.getAttribute("activeSpec")||1)-1];
+ const spec=tree?.querySelectorAll(":scope > Spec")[Number(tree?.getAttribute("activeSpec")||1)-1];
  if(!spec||spec.getAttribute("treeVersion")!=="1_0")throw Error("需要 PoB2 的 1_0 活动天赋树。");
  return spec;
 }
@@ -22,12 +24,17 @@ function readChoices(spec){
  const result={};
  const override=spec.querySelector("Overrides > AttributeOverride");
  for(const key of attrs)for(const id of csv(override?.getAttribute(key+"Nodes")))result[id]=key;
+ // Do not silently replace a non-standard attribute override with the class default.
+ for(const el of override?.querySelectorAll("other")||[])result[el.getAttribute("id")]="other";
  for(const el of spec.querySelectorAll("Overrides > VariantOverride"))result[el.getAttribute("nodeId")]=el.getAttribute("effectId");
  return result;
 }
 function apply(xml,before,after){
  if(before.classId!==after.classId||before.ascId!==after.ascId)throw Error("职业或升华已更换，请重新载入匹配角色。");
- if(JSON.stringify(before)===JSON.stringify(after))return xml;
+ // PoB assigns only one weapon set per node. Refuse overlapping source
+ // data instead of silently keeping the first or last membership.
+ const seen=new Set();
+ for(const mode of Object.values(after.nodes))if(mode.includes(","))throw Error("天赋同时分配给多个武器组，请先修正。");
  const doc=new DOMParser().parseFromString(xml,"application/xml"),spec=specOf(doc);
  if(!spec.hasAttribute("nodes"))throw Error("天赋树缺少完整节点列表。");
  const add=(parent,name)=>parent.appendChild(doc.createElement(name));
@@ -35,10 +42,16 @@ function apply(xml,before,after){
  for(const k of sets){
    const el=spec.querySelector("WeaponSet"+k);
    ws[k]=new Set([...csv(el?.getAttribute("nodes")),...csv(spec.getAttribute("weaponSet"+k))]);
-   for(const id of ws[k])ids.add(id);
+   for(const id of ws[k]){
+     if(seen.has(id))throw Error("角色原档中存在重叠的武器组天赋。");
+     seen.add(id);ids.add(id);
+   }
  }
- const ov=spec.querySelector("Overrides")||add(spec,"Overrides");
- const attr=ov.querySelector("AttributeOverride")||add(ov,"AttributeOverride");
+ if(JSON.stringify(before)===JSON.stringify(after))return xml;
+ const originalOverrides=spec.querySelector("Overrides");
+ const ov=originalOverrides||add(spec,"Overrides");
+ const originalAttr=ov.querySelector("AttributeOverride");
+ const attr=originalAttr||add(ov,"AttributeOverride");
  const lists=Object.fromEntries(attrs.map(k=>[k,new Set(csv(attr.getAttribute(k+"Nodes")))]));
  for(const id of new Set([...Object.keys(before.nodes),...Object.keys(after.nodes)])){
    const old=before.nodes[id],mode=after.nodes[id],choice=after.choices[id];
@@ -60,6 +73,8 @@ function apply(xml,before,after){
  }
  spec.setAttribute("nodes",[...ids].join(","));
  for(const k of attrs)attr.setAttribute(k+"Nodes",[...lists[k]].join(","));
+ if(!originalAttr && attrs.every(k=>lists[k].size===0))attr.remove();
+ if(!originalOverrides&&!ov.children.length)ov.remove();
  for(const k of sets){
    spec.removeAttribute("weaponSet"+k);
    const tag="WeaponSet"+k,el=spec.querySelector(tag);
